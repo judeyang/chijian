@@ -1,0 +1,338 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { FurniturePreset } from './data/presets';
+import { AiRecognizerModal } from './components/AiRecognizerModal';
+import { ExportModal } from './components/ExportModal';
+import { FloorPlanCanvas } from './components/FloorPlanCanvas';
+import { LeftSidebar, type SidebarTab } from './components/LeftSidebar';
+import { QuickRectRoomModal } from './components/QuickRectRoomModal';
+import { RightInspector } from './components/RightInspector';
+import { TopBar } from './components/TopBar';
+import { useFloorPlanStore } from './hooks/useFloorPlanStore';
+import { exportFloorPlanToPng } from './services/exportPng';
+import type {
+  ExportMode,
+  OverlayMode,
+  Point,
+  ToolMode,
+  Viewport,
+} from './types/floorplan';
+
+export function App() {
+  const store = useFloorPlanStore();
+  const [toolMode, setToolMode] = useState<ToolMode>('select');
+  const [snapEnabled, setSnapEnabled] = useState(true);
+  const [sidebarTab, setSidebarTab] = useState<SidebarTab>('furniture');
+  const [leftDrawerOpen, setLeftDrawerOpen] = useState(false);
+  const [rightDrawerOpen, setRightDrawerOpen] = useState(false);
+  const [underlayMoveMode, setUnderlayMoveMode] = useState(false);
+  const [rectModalOpen, setRectModalOpen] = useState(false);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [exportMode, setExportMode] = useState<ExportMode>('plain');
+  const [overlayMode, setOverlayMode] = useState<OverlayMode>('none');
+  const [returnToExportAfterCalibrate, setReturnToExportAfterCalibrate] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+
+  const [viewport, setViewport] = useState<Viewport>({
+    panX: 160,
+    panY: 120,
+    scale: 0.14,
+  });
+  const [svgSize, setSvgSize] = useState({ width: 900, height: 640 });
+  const [fitTrigger, setFitTrigger] = useState(0);
+
+  const getViewportCenterWorld = useCallback((): Point => {
+    return {
+      x: Math.round((svgSize.width / 2 - viewport.panX) / viewport.scale),
+      y: Math.round((svgSize.height / 2 - viewport.panY) / viewport.scale),
+    };
+  }, [svgSize.height, svgSize.width, viewport.panX, viewport.panY, viewport.scale]);
+
+  // Open right sheet/drawer automatically when selecting an item on tablet/mobile?
+  // Keep user in control on phone so tapping to drag doesn't immediately cover screen,
+  // mobile quick bar lets them open Inspector with 1 tap!
+
+  // Turn off underlayMoveMode if tool changes or underlay disappears
+  useEffect(() => {
+    if (toolMode !== 'select' || !store.doc.underlay) {
+      setUnderlayMoveMode(false);
+    }
+  }, [toolMode, store.doc.underlay]);
+
+  const handleSelectTool = (mode: ToolMode) => {
+    setToolMode(mode);
+    if (mode !== 'select') {
+      setUnderlayMoveMode(false);
+    }
+  };
+
+  const handleAddPreset = (preset: FurniturePreset) => {
+    const center = getViewportCenterWorld();
+    store.addFurnitureFromPreset(preset, center);
+    setToolMode('select');
+    setLeftDrawerOpen(false);
+  };
+
+  const handleAddCustom = (params: {
+    name: string;
+    width: number;
+    depth: number;
+    layer: 'solid' | 'tuckable' | 'floor';
+    allowsTuckUnder: boolean;
+    swatchIndex: number;
+  }) => {
+    const center = getViewportCenterWorld();
+    store.addCustomFurniture({
+      ...params,
+      center,
+    });
+    setToolMode('select');
+    setLeftDrawerOpen(false);
+  };
+
+  const handleDeleteSelected = () => {
+    const sel = store.selection;
+    if (!sel) return;
+    if (sel.kind === 'furniture') store.deleteFurniture(sel.id);
+    else if (sel.kind === 'wall') store.deleteWall(sel.id);
+    else if (sel.kind === 'opening') store.deleteOpening(sel.id);
+  };
+
+  const handleExportPng = async (mode: ExportMode = exportMode) => {
+    setIsExporting(true);
+    try {
+      let underlayImg: HTMLImageElement | null = null;
+      if (store.doc.underlay?.visible && store.underlayDataUrl) {
+        underlayImg = await new Promise<HTMLImageElement | null>((resolve) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => resolve(null);
+          img.src = store.underlayDataUrl!;
+        });
+      }
+      await exportFloorPlanToPng(store.doc, underlayImg, store.rooms, mode);
+      setExportModalOpen(false);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  return (
+    <div className="app-shell">
+      <TopBar
+        toolMode={toolMode}
+        onSelectTool={(mode) => {
+          setReturnToExportAfterCalibrate(false);
+          handleSelectTool(mode);
+        }}
+        unit={store.doc.unit}
+        onChangeUnit={store.setUnit}
+        snapEnabled={snapEnabled}
+        onToggleSnap={() => setSnapEnabled((s) => !s)}
+        canUndo={store.canUndo}
+        canRedo={store.canRedo}
+        onUndo={store.undo}
+        onRedo={store.redo}
+        saveStatus={store.saveStatus}
+        onOpenRectModal={() => setRectModalOpen(true)}
+        onOpenUnderlayTab={() => {
+          setSidebarTab('underlay');
+          setLeftDrawerOpen(true);
+        }}
+        hasOrientation={Boolean(store.doc.orientation)}
+        onExportPng={() => setExportModalOpen(true)}
+        isExporting={isExporting}
+        onLoadSample={(id) => {
+          store.loadSample(id);
+          setToolMode('select');
+          setFitTrigger((n) => n + 1);
+        }}
+        onClearCanvas={() => {
+          store.clearCanvas(false);
+          setToolMode('select');
+        }}
+        onToggleLeftDrawer={() => {
+          setLeftDrawerOpen((o) => !o);
+          setRightDrawerOpen(false);
+        }}
+        onToggleRightDrawer={() => {
+          setRightDrawerOpen((o) => !o);
+          setLeftDrawerOpen(false);
+        }}
+      />
+
+      <div className="studio-body">
+        <div
+          className={`drawer-backdrop ${
+            leftDrawerOpen || rightDrawerOpen ? 'open' : ''
+          }`}
+          onClick={() => {
+            setLeftDrawerOpen(false);
+            setRightDrawerOpen(false);
+          }}
+        />
+
+        <LeftSidebar
+          open={leftDrawerOpen}
+          onCloseMobile={() => setLeftDrawerOpen(false)}
+          activeTab={sidebarTab}
+          onTabChange={setSidebarTab}
+          unit={store.doc.unit}
+          onAddPreset={handleAddPreset}
+          onAddCustom={handleAddCustom}
+          underlay={store.doc.underlay}
+          onUploadUnderlay={async (url, w, h) => {
+            await store.setUnderlayImage(url, w, h);
+            setFitTrigger((n) => n + 1);
+          }}
+          onUpdateUnderlay={(patch) => store.updateUnderlay(patch)}
+          onRemoveUnderlay={store.removeUnderlay}
+          onStartCalibrate={() => {
+            setToolMode('calibrate-scale');
+            setLeftDrawerOpen(false);
+          }}
+          toolMode={toolMode}
+          underlayMoveMode={underlayMoveMode}
+          onToggleUnderlayMoveMode={() => {
+            setUnderlayMoveMode((m) => !m);
+            setToolMode('select');
+            setLeftDrawerOpen(false);
+          }}
+          onOpenAiModal={() => {
+            setAiModalOpen(true);
+            setLeftDrawerOpen(false);
+          }}
+        />
+
+        <FloorPlanCanvas
+          doc={store.doc}
+          rooms={store.rooms}
+          conflicts={store.conflicts}
+          selection={store.selection}
+          onSelect={store.setSelection}
+          toolMode={toolMode}
+          onChangeToolMode={handleSelectTool}
+          snapEnabled={snapEnabled}
+          underlayDataUrl={store.underlayDataUrl}
+          underlayMoveMode={underlayMoveMode}
+          onFinishUnderlayMove={() => setUnderlayMoveMode(false)}
+          viewport={viewport}
+          onViewportChange={setViewport}
+          fitTrigger={fitTrigger}
+          onUpdateLive={store.updateLive}
+          onCommitSnapshot={store.commitHistorySnapshot}
+          onAddWall={store.addWall}
+          onAddOpening={store.addOpening}
+          onCalibrateUnderlay={store.calibrateUnderlayScale}
+          overlayMode={overlayMode}
+          onCalibrateOrientation={(p1, p2, deg, note) => {
+            const ok = store.calibrateOrientation(p1, p2, deg, note);
+            if (ok) {
+              setToolMode('select');
+              setOverlayMode((prev) => (prev === 'none' ? 'orientation' : prev));
+              if (returnToExportAfterCalibrate) {
+                setReturnToExportAfterCalibrate(false);
+                setExportModalOpen(true);
+              }
+            }
+            return ok;
+          }}
+          onRotate90={store.rotateFurniture90}
+          onDuplicateFurniture={store.duplicateFurniture}
+          onDeleteSelected={handleDeleteSelected}
+          onUndo={store.undo}
+          onRedo={store.redo}
+          onOpenInspectorMobile={() => setRightDrawerOpen(true)}
+          onFocusFurnitureName={() => {
+            setRightDrawerOpen(true);
+            window.setTimeout(() => {
+              const input = document.getElementById('inspector-furn-name') as HTMLInputElement | null;
+              input?.focus();
+              input?.select();
+            }, 40);
+          }}
+          onSvgSizeChange={setSvgSize}
+        />
+
+        <RightInspector
+          open={rightDrawerOpen}
+          onCloseMobile={() => setRightDrawerOpen(false)}
+          doc={store.doc}
+          rooms={store.rooms}
+          conflicts={store.conflicts}
+          selection={store.selection}
+          onSelect={(sel) => {
+            store.setSelection(sel);
+            setToolMode('select');
+          }}
+          onUpdateFurniture={(id, patch) => store.updateFurniture(id, patch)}
+          onRotate90={store.rotateFurniture90}
+          onDuplicateFurniture={store.duplicateFurniture}
+          onDeleteFurniture={store.deleteFurniture}
+          onUpdateWallLength={store.updateWallLength}
+          onDeleteWall={store.deleteWall}
+          onUpdateOpening={(id, patch) => store.updateOpening(id, patch)}
+          onDeleteOpening={store.deleteOpening}
+          onLoadSample={(id) => {
+            store.loadSample(id);
+            setFitTrigger((n) => n + 1);
+          }}
+        />
+      </div>
+
+      <QuickRectRoomModal
+        open={rectModalOpen}
+        unit={store.doc.unit}
+        hasExistingWalls={store.doc.walls.length > 0}
+        hasExistingFurniture={store.doc.furniture.length > 0}
+        onClose={() => setRectModalOpen(false)}
+        onCreate={(w, d, replaceWalls, clearFurn) => {
+          store.createRectRoom(w, d, replaceWalls, clearFurn);
+          setToolMode('select');
+          setFitTrigger((n) => n + 1);
+        }}
+      />
+
+      <AiRecognizerModal
+        open={aiModalOpen}
+        onClose={() => setAiModalOpen(false)}
+        onApply={(plan, mode) => {
+          store.applyRecognizedFloorPlan(plan, mode);
+          setToolMode('select');
+          setFitTrigger((n) => n + 1);
+        }}
+      />
+
+      <ExportModal
+        open={exportModalOpen}
+        orientation={store.doc.orientation}
+        exportMode={exportMode}
+        onChangeExportMode={(mode) => {
+          setExportMode(mode);
+          if (mode === 'plain' && overlayMode !== 'none') {
+            // keep user's manual preview if they set it
+          } else if (mode === 'orientation') {
+            setOverlayMode('orientation');
+          } else if (mode === 'bagua') {
+            setOverlayMode('bagua');
+          }
+        }}
+        overlayMode={overlayMode}
+        onChangeOverlayMode={setOverlayMode}
+        isExporting={isExporting}
+        onStartCalibrateOrientation={() => {
+          setExportModalOpen(false);
+          setReturnToExportAfterCalibrate(true);
+          handleSelectTool('calibrate-orientation');
+        }}
+        onUpdateOrientation={store.setOrientation}
+        onConfirmExport={(mode) => {
+          void handleExportPng(mode);
+        }}
+        onClose={() => setExportModalOpen(false)}
+      />
+    </div>
+  );
+}
+
+export default App;

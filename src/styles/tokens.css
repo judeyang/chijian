@@ -1,0 +1,55 @@
+:root {
+  /* Studio Warm Alabaster Palette */
+  --bg-app: #faf9f6;
+  --bg-canvas: #f4f2ec;
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #f5f3ee;
+  --bg-hover: #efece4;
+
+  --border-subtle: #e5e2da;
+  --border-strong: #cec9bd;
+
+  --ink-primary: #1f2421;
+  --ink-secondary: #5c6460;
+  --ink-muted: #8a928d;
+
+  /* Architectural Blueprint Teal */
+  --accent: #1d5b66;
+  --accent-hover: #174952;
+  --accent-soft: #e6f1f3;
+  --accent-border: #b8d6dc;
+
+  /* Semantic Status */
+  --warn-amber: #c87a19;
+  --warn-amber-bg: #fef5e7;
+  --warn-amber-border: #f5d39f;
+
+  --danger: #c9403a;
+  --danger-bg: #fceceb;
+  --danger-border: #f0b8b5;
+
+  --success: #2f7d58;
+  --success-bg: #eaf5ef;
+
+  /* Typography */
+  --font-sans: 'Plus Jakarta Sans', 'Noto Sans SC', -apple-system, BlinkMacSystemFont,
+    'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    monospace;
+
+  /* Radii & Shadows */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  --shadow-sm: 0 1px 2px rgba(31, 36, 33, 0.05);
+  --shadow-md: 0 6px 20px rgba(31, 36, 33, 0.08), 0 1px 3px rgba(31, 36, 33, 0.05);
+  --shadow-lg: 0 16px 40px rgba(31, 36, 33, 0.14), 0 2px 8px rgba(31, 36, 33, 0.06);
+
+  /* Layout */
+  --topbar-h: 56px;
+  --sidebar-w: 276px;
+  --inspector-w: 292px;
+  --touch-min: 38px;
+}
