@@ -102,6 +102,18 @@ type DragState =
   | { kind: 'underlay'; startWorldX: number; startWorldY: number; startUX: number; startUY: number; snapshot: FloorPlanDocument }
   | { kind: 'compass-ring'; cx: number; cy: number; startAngleDeg: number; startTopAzimuth: number; snapshot: FloorPlanDocument };
 
+const MIN_SCALE = 0.0005;
+const MAX_SCALE = 5.0;
+
+function computeAdaptiveDotStep(scale: number): number {
+  const raw = 44 / Math.max(MIN_SCALE, scale);
+  const exp = Math.floor(Math.log10(raw));
+  const base = Math.pow(10, exp);
+  const frac = raw / base;
+  const mult = frac <= 1.5 ? 1 : frac <= 3.5 ? 2 : frac <= 7 ? 5 : 10;
+  return Math.max(50, base * mult);
+}
+
 function projectPointToWall(
   pt: Point,
   wall: WallSegment,
@@ -241,7 +253,7 @@ export function FloorPlanCanvas({
     const worldH = Math.max(1000, maxY - minY + padMm * 2);
     const availW = Math.max(160, w - 160);
     const availH = Math.max(160, h - 148);
-    const scale = Math.max(0.03, Math.min(0.45, Math.min(availW / worldW, availH / worldH)));
+    const scale = Math.max(MIN_SCALE, Math.min(2.0, Math.min(availW / worldW, availH / worldH)));
     const cx = (minX + maxX) / 2;
     const cy = (minY + maxY) / 2;
 
@@ -478,7 +490,7 @@ export function FloorPlanCanvas({
     const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
 
     onViewportChange((prev) => {
-      const nextScale = Math.max(0.02, Math.min(0.65, prev.scale * factor));
+      const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.scale * factor));
       const actualFactor = nextScale / prev.scale;
       return {
         scale: nextScale,
@@ -492,7 +504,7 @@ export function FloorPlanCanvas({
     const cx = svgSize.width / 2;
     const cy = svgSize.height / 2;
     onViewportChange((prev) => {
-      const nextScale = Math.max(0.02, Math.min(0.65, prev.scale * factor));
+      const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.scale * factor));
       const actualFactor = nextScale / prev.scale;
       return {
         scale: nextScale,
@@ -658,7 +670,7 @@ export function FloorPlanCanvas({
       const dMidY = midY - drag.prevMidY;
 
       onViewportChange((prev) => {
-        const nextScale = Math.max(0.02, Math.min(0.65, prev.scale * factor));
+        const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.scale * factor));
         const actualFactor = nextScale / prev.scale;
         return {
           scale: nextScale,
@@ -901,9 +913,8 @@ export function FloorPlanCanvas({
   // Screen-constant visual scaling helper
   const inv = 1 / viewport.scale;
 
-  // Dynamic drafting dot step in mm
-  const dotStepMm =
-    viewport.scale >= 0.25 ? 200 : viewport.scale >= 0.09 ? 500 : 1000;
+  // Dynamic drafting dot step in mm (scales smoothly across any zoom level)
+  const dotStepMm = computeAdaptiveDotStep(viewport.scale);
 
   // Sort furniture so floor rugs are under solid items, and tuckable chairs appear on top of tables
   const sortedFurniture = useMemo(() => {
@@ -1394,12 +1405,12 @@ export function FloorPlanCanvas({
         </defs>
 
         <g transform={`translate(${viewport.panX}, ${viewport.panY}) scale(${viewport.scale})`}>
-          {/* Infinite subtle drafting dots */}
+          {/* Infinite subtle drafting dots covering the visible viewport */}
           <rect
-            x={-40000}
-            y={-40000}
-            width={80000}
-            height={80000}
+            x={-viewport.panX / viewport.scale}
+            y={-viewport.panY / viewport.scale}
+            width={svgSize.width / viewport.scale}
+            height={svgSize.height / viewport.scale}
             fill="url(#draft-dots)"
             pointerEvents="none"
           />
@@ -2450,7 +2461,10 @@ export function FloorPlanCanvas({
           <ZoomOut size={15} />
         </button>
         <span className="zoom-label mono">
-          {Math.round(viewport.scale * 1000 / 1.4)}%
+          {(() => {
+            const pct = (viewport.scale * 1000) / 1.4;
+            return pct < 1 ? `${pct.toFixed(1)}%` : `${Math.round(pct)}%`;
+          })()}
         </span>
         <button
           id="btn-zoom-in"
