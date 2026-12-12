@@ -104,6 +104,7 @@ export function RightInspector({
   const [angleInput, setAngleInput] = useState('');
   const [wallLenInput, setWallLenInput] = useState('');
   const [opWidthInput, setOpWidthInput] = useState('');
+  const [opOffsetInput, setOpOffsetInput] = useState('');
 
   useEffect(() => {
     if (selectedFurniture) {
@@ -139,8 +140,9 @@ export function RightInspector({
   useEffect(() => {
     if (selectedOpening) {
       setOpWidthInput(formatNumberForInput(selectedOpening.width, unit));
+      setOpOffsetInput(formatNumberForInput(selectedOpening.offset, unit));
     }
-  }, [selectedOpening?.id, selectedOpening?.width, unit]);
+  }, [selectedOpening?.id, selectedOpening?.width, selectedOpening?.offset, unit]);
 
   const totalArea = rooms.reduce((sum, r) => sum + polygonAreaMm2(r), 0);
   const warningItems = doc.furniture.filter((f) => conflicts[f.id]?.hasWarning);
@@ -191,6 +193,25 @@ export function RightInspector({
       onUpdateOpening(selectedOpening.id, { width: wMm });
     } else {
       setOpWidthInput(formatNumberForInput(selectedOpening.width, unit));
+    }
+  };
+
+  const commitOpeningOffset = (maxOffset: number) => {
+    if (!selectedOpening) return;
+    const trimmed = opOffsetInput.trim();
+    const rawNum = Number(trimmed);
+    let mm: number | null = null;
+    if (trimmed !== '' && Number.isFinite(rawNum) && rawNum === 0) {
+      mm = 0;
+    } else {
+      mm = parseLengthInput(trimmed, unit);
+    }
+    if (mm !== null && mm >= 0) {
+      const clamped = Math.max(0, Math.min(maxOffset, Math.round(mm)));
+      onUpdateOpening(selectedOpening.id, { offset: clamped });
+      setOpOffsetInput(formatNumberForInput(clamped, unit));
+    } else {
+      setOpOffsetInput(formatNumberForInput(selectedOpening.offset, unit));
     }
   };
 
@@ -709,11 +730,37 @@ export function RightInspector({
                 ? Math.hypot(wall.b.x - wall.a.x, wall.b.y - wall.a.y)
                 : 3000;
               const maxOffset = Math.max(0, Math.round(wallLen - selectedOpening.width));
+              const remainOtherSide = Math.max(0, maxOffset - selectedOpening.offset);
               return (
                 <div className="field-group">
                   <div className="section-label">
-                    <span>沿墙位置偏移</span>
-                    <span className="mono">{formatLength(selectedOpening.offset, unit)}</span>
+                    <label htmlFor="inspector-opening-offset">沿墙位置偏移</label>
+                    <span className="mono" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                      距另一端 {formatLength(remainOtherSide, unit)}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <div className="input-with-unit" style={{ flex: 1 }}>
+                      <input
+                        id="inspector-opening-offset"
+                        className="input"
+                        inputMode="decimal"
+                        value={opOffsetInput}
+                        onChange={(e) => setOpOffsetInput(e.target.value)}
+                        onBlur={() => commitOpeningOffset(maxOffset)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') commitOpeningOffset(maxOffset);
+                        }}
+                      />
+                      <span className="input-unit-tag">{unit}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-soft"
+                      onClick={() => commitOpeningOffset(maxOffset)}
+                    >
+                      应用
+                    </button>
                   </div>
                   <input
                     type="range"
