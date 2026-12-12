@@ -27,8 +27,8 @@ import {
   BAGUA_CELLS,
   computeBaguaGridSize,
   computeHouseCenter,
-  computeTopAzimuthFromReference,
-  formatAzimuthSummary,
+  computeRefAzimuthFromTop,
+  computeWallOutwardNormal,
   getBaguaRotationDeg,
 } from '../geometry/orientation';
 import { getPolygonCentroid, polygonAreaMm2 } from '../geometry/rooms';
@@ -77,12 +77,11 @@ interface FloorPlanCanvasProps {
   onAddOpening: (wallId: string, type: 'swing-door' | 'window', offset: number) => void;
   onCalibrateUnderlay: (p1: Point, p2: Point, realLengthMm: number) => boolean;
   overlayMode: OverlayMode;
-  onCalibrateOrientation: (
-    p1: Point,
-    p2: Point,
-    measuredAzimuthDeg: number,
-    referenceNote?: string,
-  ) => boolean;
+  onPickOrientationReference: (ref: {
+    point: Point;
+    canvasDeg: number;
+    note: string;
+  }) => void;
   onRotate90: (id: string) => void;
   onDuplicateFurniture: (id: string) => void;
   onDeleteSelected: () => void;
@@ -100,7 +99,8 @@ type DragState =
   | { kind: 'rotate'; itemId: string; cx: number; cy: number; snapshot: FloorPlanDocument }
   | { kind: 'wall-endpoint'; wallId: string; which: 'a' | 'b'; snapshot: FloorPlanDocument }
   | { kind: 'opening'; openingId: string; wallId: string; halfWidth: number; snapshot: FloorPlanDocument }
-  | { kind: 'underlay'; startWorldX: number; startWorldY: number; startUX: number; startUY: number; snapshot: FloorPlanDocument };
+  | { kind: 'underlay'; startWorldX: number; startWorldY: number; startUX: number; startUY: number; snapshot: FloorPlanDocument }
+  | { kind: 'compass-ring'; cx: number; cy: number; startAngleDeg: number; startTopAzimuth: number; snapshot: FloorPlanDocument };
 
 function projectPointToWall(
   pt: Point,
@@ -143,7 +143,7 @@ export function FloorPlanCanvas({
   onAddOpening,
   onCalibrateUnderlay,
   overlayMode,
-  onCalibrateOrientation,
+  onPickOrientationReference,
   onRotate90,
   onDuplicateFurniture,
   onDeleteSelected,
@@ -171,13 +171,6 @@ export function FloorPlanCanvas({
   const [calP2, setCalP2] = useState<Point | null>(null);
   const [calLengthInput, setCalLengthInput] = useState('');
   const [calError, setCalError] = useState<string | null>(null);
-
-  // Orientation calibration state
-  const [oriP1, setOriP1] = useState<Point | null>(null);
-  const [oriP2, setOriP2] = useState<Point | null>(null);
-  const [oriAngleInput, setOriAngleInput] = useState('');
-  const [oriNoteInput, setOriNoteInput] = useState('');
-  const [oriError, setOriError] = useState<string | null>(null);
 
   const docRef = useRef(doc);
   docRef.current = doc;
@@ -283,13 +276,6 @@ export function FloorPlanCanvas({
       setCalP2(null);
       setCalLengthInput('');
       setCalError(null);
-    }
-    if (toolMode !== 'calibrate-orientation') {
-      setOriP1(null);
-      setOriP2(null);
-      setOriAngleInput('');
-      setOriNoteInput('');
-      setOriError(null);
     }
   }, [toolMode]);
 
@@ -619,18 +605,13 @@ export function FloorPlanCanvas({
     }
 
     if (toolMode === 'calibrate-orientation') {
-      if (!oriP1 || (oriP1 && oriP2)) {
-        setOriP1(worldPt);
-        setOriP2(null);
-        setOriAngleInput('');
-        setOriNoteInput('');
-        setOriError(null);
-      } else {
-        const screenDist = Math.hypot(worldPt.x - oriP1.x, worldPt.y - oriP1.y) * viewport.scale;
-        if (screenDist >= 10) {
-          setOriP2(worldPt);
-          setOriError(null);
-        }
+      const hit = findOrientationReferenceAt(worldPt);
+      if (hit) {
+        onPickOrientationReference({
+          point: hit.point,
+          canvasDeg: hit.normalDeg,
+          note: hit.note,
+        });
       }
       return;
     }
@@ -813,6 +794,35 @@ export function FloorPlanCanvas({
             }
           : prev,
       );
+      return;
+    }
+
+    if (drag.kind === 'compass-ring') {
+      const currAngleDeg = (Math.atan2(worldPt.y - drag.cy, worldPt.x - drag.cx) * 180) / Math.PI;
+      const delta = currAngleDeg - drag.startAngleDeg;
+      let nextTop = normalizeAngle(drag.startTopAzimuth - delta);
+      if (!e.shiftKey) {
+        const nearest45 = Math.round(nextTop / 45) * 45;
+        if (Math.abs(nextTop - nearest45) <= 2) {
+          nextTop = normalizeAngle(nearest45);
+        }
+      }
+      const rounded = Math.round(nextTop * 10) / 10;
+      const cleanTop = rounded >= 360 ? 0 : rounded;
+      onUpdateLive((prev) => ({
+        ...prev,
+        orientation: {
+          topAzimuthDeg: cleanTop,
+          referenceNote: prev.orientation?.referenceNote,
+          referenceCanvasDeg: prev.orientation?.referenceCanvasDeg,
+          referencePoint: prev.orientation?.referencePoint ?? null,
+          referenceAzimuthDeg:
+            prev.orientation?.referenceCanvasDeg !== undefined
+              ? computeRefAzimuthFromTop(prev.orientation.referenceCanvasDeg, cleanTop)
+              : prev.orientation?.referenceAzimuthDeg,
+          customCenter: prev.orientation?.customCenter ?? null,
+        },
+      }));
     }
   };
 
@@ -888,26 +898,6 @@ export function FloorPlanCanvas({
     }
   };
 
-  const handleConfirmOrientation = () => {
-    if (!oriP1 || !oriP2) return;
-    const trimmed = oriAngleInput.trim();
-    const angle = Number(trimmed);
-    if (!trimmed || !Number.isFinite(angle) || angle < 0 || angle >= 360) {
-      setOriError('请输入 0 ~ 359.9 之间的手机指南针度数（0=正北，90=正东，180=正南，270=正西）。');
-      return;
-    }
-    const ok = onCalibrateOrientation(oriP1, oriP2, angle, oriNoteInput);
-    if (ok) {
-      setOriP1(null);
-      setOriP2(null);
-      setOriAngleInput('');
-      setOriNoteInput('');
-      setOriError(null);
-    } else {
-      setOriError('两点距离过近，请重新点选方向线。');
-    }
-  };
-
   // Screen-constant visual scaling helper
   const inv = 1 / viewport.scale;
 
@@ -965,21 +955,76 @@ export function FloorPlanCanvas({
           ? 'move'
           : 'default';
 
-  const orientationPreviewTop = useMemo(() => {
-    if (!oriP1 || !oriP2) return null;
-    const trimmed = oriAngleInput.trim();
-    if (!trimmed) return null;
-    const val = Number(trimmed);
-    if (!Number.isFinite(val) || val < 0 || val >= 360) return null;
-    return computeTopAzimuthFromReference(oriP1, oriP2, val);
-  }, [oriAngleInput, oriP1, oriP2]);
-
   const activeTopAzimuthDeg = doc.orientation?.topAzimuthDeg ?? 0;
 
   const houseCenterInfo = useMemo(
-    () => (overlayMode !== 'none' ? computeHouseCenter(doc, rooms) : null),
-    [doc, overlayMode, rooms],
+    () =>
+      overlayMode !== 'none' || toolMode === 'calibrate-orientation'
+        ? computeHouseCenter(doc, rooms)
+        : null,
+    [doc, overlayMode, rooms, toolMode],
   );
+
+  const findOrientationReferenceAt = useCallback(
+    (worldPt: Point) => {
+      const center = computeHouseCenter(doc, rooms).center;
+      const maxDist = 36 / viewport.scale;
+      let best: {
+        wall: WallSegment;
+        point: Point;
+        normalDeg: number;
+        note: string;
+        dist: number;
+      } | null = null;
+
+      for (const wall of doc.walls) {
+        const proj = projectPointToWall(worldPt, wall);
+        if (proj.wallLen < 20 || proj.dist > maxDist) continue;
+        const { normalDeg } = computeWallOutwardNormal(wall, center);
+        const dx = wall.b.x - wall.a.x;
+        const dy = wall.b.y - wall.a.y;
+        const tx = dx / proj.wallLen;
+        const ty = dy / proj.wallLen;
+
+        // Check if cursor is near an opening on this wall
+        const matchedOp = doc.openings.find(
+          (op) =>
+            op.wallId === wall.id &&
+            proj.offset >= op.offset - 80 &&
+            proj.offset <= op.offset + op.width + 80,
+        );
+
+        const point = matchedOp
+          ? {
+              x: Math.round(wall.a.x + tx * (matchedOp.offset + matchedOp.width / 2)),
+              y: Math.round(wall.a.y + ty * (matchedOp.offset + matchedOp.width / 2)),
+            }
+          : {
+              x: Math.round(proj.closest.x),
+              y: Math.round(proj.closest.y),
+            };
+
+        const note = matchedOp
+          ? matchedOp.type === 'window'
+            ? '参考窗户'
+            : matchedOp.type === 'sliding-door'
+              ? '参考推拉门'
+              : '参考房门'
+          : '参考墙面';
+
+        if (!best || proj.dist < best.dist) {
+          best = { wall, point, normalDeg, note, dist: proj.dist };
+        }
+      }
+      return best;
+    },
+    [doc, rooms, viewport.scale],
+  );
+
+  const orientationHoverPreview = useMemo(() => {
+    if (toolMode !== 'calibrate-orientation' || !hoverWorld) return null;
+    return findOrientationReferenceAt(hoverWorld);
+  }, [findOrientationReferenceAt, hoverWorld, toolMode]);
 
   const baguaGridSize = useMemo(() => {
     if (overlayMode !== 'bagua' || !houseCenterInfo) return 0;
@@ -1245,13 +1290,7 @@ export function FloorPlanCanvas({
 
           {toolMode === 'calibrate-orientation' && (
             <>
-              <span>
-                {!oriP1
-                  ? '第 1 步：在图内点一下站立位置（例如窗边）'
-                  : !oriP2
-                    ? '第 2 步：沿着手机指南针垂直朝外的方向再点一下'
-                    : '请在下方输入该方向对应的指南针度数（0~359°）'}
-              </span>
+              <span>点击任意墙面或窗户，自动取垂直朝外方向作为罗盘基准</span>
               <button
                 type="button"
                 className="btn btn-sm"
@@ -1321,70 +1360,6 @@ export function FloorPlanCanvas({
           </div>
           {calError && (
             <span style={{ fontSize: 12, color: 'var(--danger)' }}>{calError}</span>
-          )}
-        </div>
-      )}
-
-      {/* Orientation calibration floating input card */}
-      {toolMode === 'calibrate-orientation' && oriP1 && oriP2 && (
-        <div className="calibrate-float-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <strong style={{ fontSize: 13 }}>输入该方向对应的指南针度数</strong>
-            <button
-              type="button"
-              className="btn btn-icon btn-sm"
-              onClick={() => {
-                setOriP1(null);
-                setOriP2(null);
-              }}
-              title="重新选点"
-            >
-              <X size={14} />
-            </button>
-          </div>
-          <div style={{ display: 'flex', gap: 6 }}>
-            <div className="input-with-unit" style={{ flex: 1 }}>
-              <input
-                id="calibrate-orientation-input"
-                className="input"
-                autoFocus
-                inputMode="decimal"
-                placeholder="例如 301（0北 90东 180南 270西）"
-                value={oriAngleInput}
-                onChange={(e) => setOriAngleInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleConfirmOrientation();
-                }}
-              />
-              <span className="input-unit-tag">°</span>
-            </div>
-            <button
-              id="btn-confirm-orientation"
-              type="button"
-              className="btn btn-primary"
-              onClick={handleConfirmOrientation}
-            >
-              确认方位
-            </button>
-          </div>
-          <input
-            id="calibrate-orientation-note"
-            className="input"
-            placeholder="参考位置备注（选填，如：右下卧室南窗）"
-            value={oriNoteInput}
-            onChange={(e) => setOriNoteInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleConfirmOrientation();
-            }}
-          />
-          {orientationPreviewTop !== null && (
-            <span style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 500 }}>
-              实测 {azimuthToDirectionName(Number(oriAngleInput))} {oriAngleInput.trim()}° → 页面上方 ≈{' '}
-              {formatAzimuthSummary(orientationPreviewTop)}
-            </span>
-          )}
-          {oriError && (
-            <span style={{ fontSize: 12, color: 'var(--danger)' }}>{oriError}</span>
           )}
         </div>
       )}
@@ -1962,42 +1937,66 @@ export function FloorPlanCanvas({
               </>
             )}
 
-            {/* Orientation calibration vector */}
-            {toolMode === 'calibrate-orientation' && oriP1 && (() => {
-              const endPt = oriP2 ?? hoverWorld;
-              let headPts = '';
-              if (endPt) {
-                const dx = endPt.x - oriP1.x;
-                const dy = endPt.y - oriP1.y;
-                const len = Math.hypot(dx, dy);
-                if (len > 20) {
-                  const ux = dx / len;
-                  const uy = dy / len;
-                  const headLen = 14 * inv;
-                  const side = 7 * inv;
-                  const b1x = endPt.x - ux * headLen - uy * side;
-                  const b1y = endPt.y - uy * headLen + ux * side;
-                  const b2x = endPt.x - ux * headLen + uy * side;
-                  const b2y = endPt.y - uy * headLen - ux * side;
-                  headPts = `${endPt.x},${endPt.y} ${b1x},${b1y} ${b2x},${b2y}`;
-                }
-              }
+            {/* 1-Click Wall/Window Orientation Picker Hover Preview */}
+            {toolMode === 'calibrate-orientation' && orientationHoverPreview && (() => {
+              const { wall, point, normalDeg, note } = orientationHoverPreview;
+              const rad = degToRad(normalDeg);
+              const ux = Math.cos(rad);
+              const uy = Math.sin(rad);
+              const len = 72 * inv;
+              const endPt = { x: point.x + ux * len, y: point.y + uy * len };
+              const hl = 12 * inv;
+              const hs = 6.5 * inv;
+              const headPts = `${endPt.x},${endPt.y} ${endPt.x - ux * hl - uy * hs},${endPt.y - uy * hl + ux * hs} ${endPt.x - ux * hl + uy * hs},${endPt.y - uy * hl - ux * hs}`;
+              const lx = point.x + ux * (len + 28 * inv);
+              const ly = point.y + uy * (len + 28 * inv);
+              const lbl = `点击锁定：${note}朝外`;
+              const pw = (lbl.length * 10 + 16) * inv;
               return (
-                <>
-                  <circle cx={oriP1.x} cy={oriP1.y} r={6 * inv} fill="#C9403A" />
-                  {endPt && (
-                    <line
-                      x1={oriP1.x}
-                      y1={oriP1.y}
-                      x2={endPt.x}
-                      y2={endPt.y}
-                      stroke="#C9403A"
-                      strokeWidth={2.8 * inv}
-                      strokeDasharray={oriP2 ? undefined : `${6 * inv} ${4 * inv}`}
+                <g>
+                  <line
+                    x1={wall.a.x}
+                    y1={wall.a.y}
+                    x2={wall.b.x}
+                    y2={wall.b.y}
+                    stroke="#C9403A"
+                    strokeWidth={8 * inv}
+                    strokeOpacity={0.35}
+                    strokeLinecap="round"
+                  />
+                  <circle cx={point.x} cy={point.y} r={5.5 * inv} fill="#C9403A" stroke="#FFFFFF" strokeWidth={1.8 * inv} />
+                  <line
+                    x1={point.x}
+                    y1={point.y}
+                    x2={endPt.x}
+                    y2={endPt.y}
+                    stroke="#C9403A"
+                    strokeWidth={2.8 * inv}
+                    strokeLinecap="round"
+                  />
+                  <polygon points={headPts} fill="#C9403A" />
+                  <g transform={`translate(${lx}, ${ly})`}>
+                    <rect
+                      x={-pw / 2}
+                      y={-11 * inv}
+                      width={pw}
+                      height={22 * inv}
+                      rx={5 * inv}
+                      fill="#C9403A"
                     />
-                  )}
-                  {headPts && <polygon points={headPts} fill="#C9403A" />}
-                </>
+                    <text
+                      x={0}
+                      y={0}
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fill="#FFFFFF"
+                      fontSize={11 * inv}
+                      fontWeight={600}
+                    >
+                      {lbl}
+                    </text>
+                  </g>
+                </g>
               );
             })()}
 
@@ -2149,6 +2148,58 @@ export function FloorPlanCanvas({
                     );
                   })}
 
+                  {/* Locked Wall/Window Reference Normal Arrow */}
+                  {doc.orientation?.referencePoint &&
+                    doc.orientation.referenceCanvasDeg !== undefined && (() => {
+                      const pt = doc.orientation.referencePoint;
+                      const cDeg = doc.orientation.referenceCanvasDeg;
+                      const rad = degToRad(cDeg);
+                      const ux = Math.cos(rad);
+                      const uy = Math.sin(rad);
+                      const len = 66 * inv;
+                      const ex = pt.x + ux * len;
+                      const ey = pt.y + uy * len;
+                      const hl = 11 * inv;
+                      const hs = 6 * inv;
+                      const headPts = `${ex},${ey} ${ex - ux * hl - uy * hs},${ey - uy * hl + ux * hs} ${ex - ux * hl + uy * hs},${ey - uy * hl - ux * hs}`;
+                      const refAz = computeRefAzimuthFromTop(cDeg, activeTopAzimuthDeg);
+                      const pillTxt = `${azimuthToDirectionName(refAz)} ${refAz}°`;
+                      const pw = (pillTxt.length * 8 + 16) * inv;
+                      const lx = pt.x + ux * (len + 26 * inv);
+                      const ly = pt.y + uy * (len + 26 * inv);
+                      return (
+                        <g>
+                          <circle cx={pt.x} cy={pt.y} r={5 * inv} fill="#C9403A" stroke="#FFFFFF" strokeWidth={1.6 * inv} />
+                          <line x1={pt.x} y1={pt.y} x2={ex} y2={ey} stroke="#C9403A" strokeWidth={2.4 * inv} strokeLinecap="round" />
+                          <polygon points={headPts} fill="#C9403A" />
+                          <g transform={`translate(${lx}, ${ly})`}>
+                            <rect
+                              x={-pw / 2}
+                              y={-10 * inv}
+                              width={pw}
+                              height={20 * inv}
+                              rx={5 * inv}
+                              fill="rgba(255, 255, 255, 0.96)"
+                              stroke="#C9403A"
+                              strokeWidth={1.3 * inv}
+                            />
+                            <text
+                              x={0}
+                              y={0}
+                              textAnchor="middle"
+                              dominantBaseline="central"
+                              fill="#C9403A"
+                              fontSize={11 * inv}
+                              fontFamily="var(--font-mono)"
+                              fontWeight={700}
+                            >
+                              {pillTxt}
+                            </text>
+                          </g>
+                        </g>
+                      );
+                    })()}
+
                   {/* House Center Marker */}
                   <g transform={`translate(${center.x}, ${center.y})`}>
                     <circle r={12 * inv} fill="rgba(201, 64, 58, 0.16)" />
@@ -2189,6 +2240,92 @@ export function FloorPlanCanvas({
               );
             })()}
           </g>
+
+          {/* Interactive 360° Compass Ring (drag directly on canvas to rotate) */}
+          {overlayMode !== 'none' && houseCenterInfo && toolMode === 'select' && !underlayMoveMode && (() => {
+            const { center } = houseCenterInfo;
+            const ringR = cardinalAnchorRadius;
+            const tickAngles: number[] = [];
+            for (let a = 0; a < 360; a += 5) tickAngles.push(a);
+
+            return (
+              <g>
+                <circle
+                  cx={center.x}
+                  cy={center.y}
+                  r={ringR}
+                  fill="none"
+                  stroke="#C9403A"
+                  strokeOpacity={0.28}
+                  strokeWidth={1.6 * inv}
+                  strokeDasharray={`${6 * inv} ${4 * inv}`}
+                  pointerEvents="none"
+                />
+                {tickAngles.map((az) => {
+                  const rad = azimuthToCanvasRad(az, activeTopAzimuthDeg);
+                  const ux = Math.cos(rad);
+                  const uy = Math.sin(rad);
+                  const isMajor = az % 45 === 0;
+                  const is30 = az % 30 === 0;
+                  const is15 = az % 15 === 0;
+                  const tickLen = (isMajor ? 14 : is15 ? 9 : 5) * inv;
+                  const rIn = ringR - tickLen / 2;
+                  const rOut = ringR + tickLen / 2;
+                  return (
+                    <g key={`rt-${az}`} pointerEvents="none">
+                      <line
+                        x1={center.x + ux * rIn}
+                        y1={center.y + uy * rIn}
+                        x2={center.x + ux * rOut}
+                        y2={center.y + uy * rOut}
+                        stroke={isMajor ? '#C9403A' : '#5C6460'}
+                        strokeOpacity={isMajor ? 0.85 : is15 ? 0.55 : 0.3}
+                        strokeWidth={(isMajor ? 2 : 1.1) * inv}
+                      />
+                      {is30 && az % 90 !== 0 && (
+                        <text
+                          x={center.x + ux * (ringR - 18 * inv)}
+                          y={center.y + uy * (ringR - 18 * inv)}
+                          textAnchor="middle"
+                          dominantBaseline="central"
+                          fill="#5C6460"
+                          fillOpacity={0.78}
+                          fontSize={10 * inv}
+                          fontFamily="var(--font-mono)"
+                          fontWeight={600}
+                        >
+                          {az}°
+                        </text>
+                      )}
+                    </g>
+                  );
+                })}
+                {/* Draggable ring hit target */}
+                <circle
+                  cx={center.x}
+                  cy={center.y}
+                  r={ringR}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth={32 * inv}
+                  style={{ cursor: 'grab' }}
+                  onPointerDown={(e) => {
+                    const wPt = clientToWorld(e.clientX, e.clientY);
+                    const startAngleDeg =
+                      (Math.atan2(wPt.y - center.y, wPt.x - center.x) * 180) / Math.PI;
+                    startChildPointerDown(e, () => ({
+                      kind: 'compass-ring',
+                      cx: center.x,
+                      cy: center.y,
+                      startAngleDeg,
+                      startTopAzimuth: activeTopAzimuthDeg,
+                      snapshot: docRef.current,
+                    }));
+                  }}
+                />
+              </g>
+            );
+          })()}
 
           {/* Interactive handles for selected wall or furniture */}
           {selectedWall && toolMode === 'select' && !underlayMoveMode && (

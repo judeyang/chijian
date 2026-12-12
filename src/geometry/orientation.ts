@@ -1,4 +1,4 @@
-import type { FloorPlanDocument, Point } from '../types/floorplan';
+import type { FloorPlanDocument, Point, WallSegment } from '../types/floorplan';
 import { getFurnitureCorners } from './obb';
 import { getPolygonCentroid, polygonAreaMm2 } from './rooms';
 import { degToRad, normalizeAngle } from './units';
@@ -131,6 +131,54 @@ export function formatAzimuthSummary(deg: number): string {
   return `${azimuthToDirectionName(norm)} ${rounded}°`;
 }
 
+export function computeTopAzimuthFromCanvasDeg(
+  refCanvasDeg: number,
+  measuredAzimuthDeg: number,
+): number {
+  const top = normalizeAngle(measuredAzimuthDeg + (270 - refCanvasDeg));
+  const rounded = Math.round(top * 10) / 10;
+  return rounded >= 360 ? 0 : rounded;
+}
+
+export function computeRefAzimuthFromTop(
+  refCanvasDeg: number,
+  topAzimuthDeg: number,
+): number {
+  const ref = normalizeAngle(topAzimuthDeg + (refCanvasDeg - 270));
+  const rounded = Math.round(ref * 10) / 10;
+  return rounded >= 360 ? 0 : rounded;
+}
+
+export function computeWallOutwardNormal(
+  wall: WallSegment,
+  houseCenter: Point,
+): { mid: Point; normalDeg: number } {
+  const mid = {
+    x: Math.round((wall.a.x + wall.b.x) / 2),
+    y: Math.round((wall.a.y + wall.b.y) / 2),
+  };
+  const dx = wall.b.x - wall.a.x;
+  const dy = wall.b.y - wall.a.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1) {
+    return { mid, normalDeg: 270 };
+  }
+  const tx = dx / len;
+  const ty = dy / len;
+  // Two unit normal candidates perpendicular to the wall
+  const n1 = { x: -ty, y: tx };
+  const n2 = { x: ty, y: -tx };
+  const outVec = { x: mid.x - houseCenter.x, y: mid.y - houseCenter.y };
+  const dot1 = outVec.x * n1.x + outVec.y * n1.y;
+  const dot2 = outVec.x * n2.x + outVec.y * n2.y;
+  const chosen = dot1 >= dot2 ? n1 : n2;
+  const normalDeg = Math.round(normalizeAngle((Math.atan2(chosen.y, chosen.x) * 180) / Math.PI) * 10) / 10;
+  return {
+    mid,
+    normalDeg: normalDeg >= 360 ? 0 : normalDeg,
+  };
+}
+
 /**
  * Given a user-drawn reference vector p1 -> p2 in canvas coordinates (+X right, +Y down)
  * whose real-world compass bearing is `measuredAzimuthDeg` (0=N, 90=E, 180=S, 270=W),
@@ -142,9 +190,7 @@ export function computeTopAzimuthFromReference(
   measuredAzimuthDeg: number,
 ): number {
   const refCanvasDeg = normalizeAngle((Math.atan2(p2.y - p1.y, p2.x - p1.x) * 180) / Math.PI);
-  const top = normalizeAngle(measuredAzimuthDeg + (270 - refCanvasDeg));
-  const rounded = Math.round(top * 10) / 10;
-  return rounded >= 360 ? 0 : rounded;
+  return computeTopAzimuthFromCanvasDeg(refCanvasDeg, measuredAzimuthDeg);
 }
 
 export function getPageEdgeAzimuths(topAzimuthDeg: number): {

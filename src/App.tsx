@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FurniturePreset } from './data/presets';
 import { AiRecognizerModal } from './components/AiRecognizerModal';
-import { ExportModal } from './components/ExportModal';
+import { ExportStudioPanel } from './components/ExportStudioPanel';
 import { FloorPlanCanvas } from './components/FloorPlanCanvas';
 import { LeftSidebar, type SidebarTab } from './components/LeftSidebar';
 import { QuickRectRoomModal } from './components/QuickRectRoomModal';
 import { RightInspector } from './components/RightInspector';
 import { TopBar } from './components/TopBar';
+import { computeRefAzimuthFromTop } from './geometry/orientation';
 import { useFloorPlanStore } from './hooks/useFloorPlanStore';
 import { exportFloorPlanToPng } from './services/exportPng';
 import type {
@@ -27,10 +28,9 @@ export function App() {
   const [underlayMoveMode, setUnderlayMoveMode] = useState(false);
   const [rectModalOpen, setRectModalOpen] = useState(false);
   const [aiModalOpen, setAiModalOpen] = useState(false);
-  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [exportPanelOpen, setExportPanelOpen] = useState(false);
   const [exportMode, setExportMode] = useState<ExportMode>('plain');
   const [overlayMode, setOverlayMode] = useState<OverlayMode>('none');
-  const [returnToExportAfterCalibrate, setReturnToExportAfterCalibrate] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
 
   const [viewport, setViewport] = useState<Viewport>({
@@ -111,7 +111,6 @@ export function App() {
         });
       }
       await exportFloorPlanToPng(store.doc, underlayImg, store.rooms, mode);
-      setExportModalOpen(false);
     } finally {
       setIsExporting(false);
     }
@@ -122,7 +121,15 @@ export function App() {
       <TopBar
         toolMode={toolMode}
         onSelectTool={(mode) => {
-          setReturnToExportAfterCalibrate(false);
+          if (mode === 'calibrate-orientation') {
+            setExportPanelOpen(true);
+            setLeftDrawerOpen(false);
+            setRightDrawerOpen(false);
+            setExportMode((prev) => (prev === 'plain' ? 'orientation' : prev));
+            setOverlayMode((prev) => (prev === 'none' ? 'orientation' : prev));
+            handleSelectTool('select');
+            return;
+          }
           handleSelectTool(mode);
         }}
         unit={store.doc.unit}
@@ -140,7 +147,11 @@ export function App() {
           setLeftDrawerOpen(true);
         }}
         hasOrientation={Boolean(store.doc.orientation)}
-        onExportPng={() => setExportModalOpen(true)}
+        onExportPng={() => {
+          setExportPanelOpen(true);
+          setLeftDrawerOpen(false);
+          setRightDrawerOpen(false);
+        }}
         isExporting={isExporting}
         onLoadSample={(id) => {
           store.loadSample(id);
@@ -154,10 +165,12 @@ export function App() {
         onToggleLeftDrawer={() => {
           setLeftDrawerOpen((o) => !o);
           setRightDrawerOpen(false);
+          setExportPanelOpen(false);
         }}
         onToggleRightDrawer={() => {
           setRightDrawerOpen((o) => !o);
           setLeftDrawerOpen(false);
+          setExportPanelOpen(false);
         }}
       />
 
@@ -225,17 +238,20 @@ export function App() {
           onAddOpening={store.addOpening}
           onCalibrateUnderlay={store.calibrateUnderlayScale}
           overlayMode={overlayMode}
-          onCalibrateOrientation={(p1, p2, deg, note) => {
-            const ok = store.calibrateOrientation(p1, p2, deg, note);
-            if (ok) {
-              setToolMode('select');
-              setOverlayMode((prev) => (prev === 'none' ? 'orientation' : prev));
-              if (returnToExportAfterCalibrate) {
-                setReturnToExportAfterCalibrate(false);
-                setExportModalOpen(true);
-              }
-            }
-            return ok;
+          onPickOrientationReference={(ref) => {
+            const top = store.doc.orientation?.topAzimuthDeg ?? 0;
+            store.setOrientation({
+              topAzimuthDeg: top,
+              referenceNote: ref.note,
+              referenceCanvasDeg: ref.canvasDeg,
+              referencePoint: ref.point,
+              referenceAzimuthDeg: computeRefAzimuthFromTop(ref.canvasDeg, top),
+              customCenter: store.doc.orientation?.customCenter ?? null,
+            });
+            setToolMode('select');
+            setExportPanelOpen(true);
+            setExportMode((prev) => (prev === 'plain' ? 'orientation' : prev));
+            setOverlayMode((prev) => (prev === 'none' ? 'orientation' : prev));
           }}
           onRotate90={store.rotateFurniture90}
           onDuplicateFurniture={store.duplicateFurniture}
@@ -254,30 +270,60 @@ export function App() {
           onSvgSizeChange={setSvgSize}
         />
 
-        <RightInspector
-          open={rightDrawerOpen}
-          onCloseMobile={() => setRightDrawerOpen(false)}
-          doc={store.doc}
-          rooms={store.rooms}
-          conflicts={store.conflicts}
-          selection={store.selection}
-          onSelect={(sel) => {
-            store.setSelection(sel);
-            setToolMode('select');
-          }}
-          onUpdateFurniture={(id, patch) => store.updateFurniture(id, patch)}
-          onRotate90={store.rotateFurniture90}
-          onDuplicateFurniture={store.duplicateFurniture}
-          onDeleteFurniture={store.deleteFurniture}
-          onUpdateWallLength={store.updateWallLength}
-          onDeleteWall={store.deleteWall}
-          onUpdateOpening={(id, patch) => store.updateOpening(id, patch)}
-          onDeleteOpening={store.deleteOpening}
-          onLoadSample={(id) => {
-            store.loadSample(id);
-            setFitTrigger((n) => n + 1);
-          }}
-        />
+        {exportPanelOpen ? (
+          <ExportStudioPanel
+            open={exportPanelOpen}
+            doc={store.doc}
+            exportMode={exportMode}
+            onChangeExportMode={setExportMode}
+            overlayMode={overlayMode}
+            onChangeOverlayMode={setOverlayMode}
+            toolMode={toolMode}
+            onTogglePickOrientation={() =>
+              handleSelectTool(
+                toolMode === 'calibrate-orientation' ? 'select' : 'calibrate-orientation',
+              )
+            }
+            onUpdateLive={store.updateLive}
+            onCommitSnapshot={store.commitHistorySnapshot}
+            onUpdateOrientation={store.setOrientation}
+            onConfirmExport={(mode) => {
+              void handleExportPng(mode);
+            }}
+            isExporting={isExporting}
+            onClose={() => {
+              setExportPanelOpen(false);
+              if (toolMode === 'calibrate-orientation') {
+                setToolMode('select');
+              }
+            }}
+          />
+        ) : (
+          <RightInspector
+            open={rightDrawerOpen}
+            onCloseMobile={() => setRightDrawerOpen(false)}
+            doc={store.doc}
+            rooms={store.rooms}
+            conflicts={store.conflicts}
+            selection={store.selection}
+            onSelect={(sel) => {
+              store.setSelection(sel);
+              setToolMode('select');
+            }}
+            onUpdateFurniture={(id, patch) => store.updateFurniture(id, patch)}
+            onRotate90={store.rotateFurniture90}
+            onDuplicateFurniture={store.duplicateFurniture}
+            onDeleteFurniture={store.deleteFurniture}
+            onUpdateWallLength={store.updateWallLength}
+            onDeleteWall={store.deleteWall}
+            onUpdateOpening={(id, patch) => store.updateOpening(id, patch)}
+            onDeleteOpening={store.deleteOpening}
+            onLoadSample={(id) => {
+              store.loadSample(id);
+              setFitTrigger((n) => n + 1);
+            }}
+          />
+        )}
       </div>
 
       <QuickRectRoomModal
@@ -301,35 +347,6 @@ export function App() {
           setToolMode('select');
           setFitTrigger((n) => n + 1);
         }}
-      />
-
-      <ExportModal
-        open={exportModalOpen}
-        orientation={store.doc.orientation}
-        exportMode={exportMode}
-        onChangeExportMode={(mode) => {
-          setExportMode(mode);
-          if (mode === 'plain' && overlayMode !== 'none') {
-            // keep user's manual preview if they set it
-          } else if (mode === 'orientation') {
-            setOverlayMode('orientation');
-          } else if (mode === 'bagua') {
-            setOverlayMode('bagua');
-          }
-        }}
-        overlayMode={overlayMode}
-        onChangeOverlayMode={setOverlayMode}
-        isExporting={isExporting}
-        onStartCalibrateOrientation={() => {
-          setExportModalOpen(false);
-          setReturnToExportAfterCalibrate(true);
-          handleSelectTool('calibrate-orientation');
-        }}
-        onUpdateOrientation={store.setOrientation}
-        onConfirmExport={(mode) => {
-          void handleExportPng(mode);
-        }}
-        onClose={() => setExportModalOpen(false)}
       />
     </div>
   );

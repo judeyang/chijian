@@ -21,10 +21,14 @@ export type OverlayMode = 'none' | 'orientation' | 'bagua';
 export interface OrientationConfig {
   /** Azimuth (0-359.9 deg; 0=N, 90=E, 180=S, 270=W) corresponding to canvas TOP (-Y) */
   topAzimuthDeg: number;
-  /** Optional user note describing the measured wall/window, e.g. "右下卧室下侧窗户" */
+  /** Optional user note describing the measured wall/window, e.g. "南侧窗户" */
   referenceNote?: string;
   /** Optional raw measured azimuth in degrees */
   referenceAzimuthDeg?: number;
+  /** Canvas angle in degrees (0=+X, 90=+Y, 180=-X, 270=-Y) of picked wall/window outward normal */
+  referenceCanvasDeg?: number;
+  /** World anchor point of the picked wall/window midpoint */
+  referencePoint?: Point | null;
   /** Optional user-adjusted house center in world mm */
   customCenter?: Point | null;
 }

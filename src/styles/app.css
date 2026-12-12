@@ -936,6 +936,80 @@ button {
   color: var(--ink-secondary);
 }
 
+.export-mode-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.compass-dial-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.compass-dial-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.compass-dial-readout {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--danger);
+}
+
+.compass-dial-track {
+  position: relative;
+  height: 54px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  overflow: hidden;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.compass-dial-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.edge-azimuth-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.edge-azimuth-cell {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  border-radius: var(--radius-sm);
+  padding: 5px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+}
+
+.edge-azimuth-cell strong {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.export-panel-footer {
+  padding: 12px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  flex-shrink: 0;
+}
+
 @media (max-width: 640px) {
   .export-mode-grid {
     grid-template-columns: 1fr;
@@ -1087,6 +1161,10 @@ button {
 
   .inspector-right.open {
     transform: translateY(0);
+  }
+
+  .inspector-right.export-studio-panel {
+    max-height: 46dvh;
   }
 
   .canvas-controls-br {

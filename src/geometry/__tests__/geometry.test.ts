@@ -7,7 +7,10 @@ import { obbIntersectsDoorSwing, obbIntersectsObb } from '../obb';
 import {
   azimuthToDirectionName,
   computeHouseCenter,
+  computeRefAzimuthFromTop,
+  computeTopAzimuthFromCanvasDeg,
   computeTopAzimuthFromReference,
+  computeWallOutwardNormal,
   getBaguaRotationDeg,
   getPageEdgeAzimuths,
 } from '../orientation';
@@ -320,5 +323,18 @@ describe('orientation & bagua geometry', () => {
     };
     const fallbackRes = computeHouseCenter(openDoc, []);
     expect(fallbackRes.center).toEqual({ x: 2000, y: 1000 });
+  });
+
+  it('computes wall outward normal and converts between ref and top azimuths', () => {
+    const center = { x: 1900, y: 1700 };
+    const bottomWall = { id: 'w-b', a: { x: 3800, y: 3400 }, b: { x: 0, y: 3400 } };
+    const outward = computeWallOutwardNormal(bottomWall, center);
+    expect(outward.mid).toEqual({ x: 1900, y: 3400 });
+    // Bottom wall points outward downwards (+Y), which is 90 deg in canvas coordinates
+    expect(outward.normalDeg).toBe(90);
+
+    const topAz = computeTopAzimuthFromCanvasDeg(outward.normalDeg, 301);
+    expect(topAz).toBe(121);
+    expect(computeRefAzimuthFromTop(outward.normalDeg, topAz)).toBe(301);
   });
 });
