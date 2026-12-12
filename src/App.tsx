@@ -30,8 +30,15 @@ export function App() {
   const [aiModalOpen, setAiModalOpen] = useState(false);
   const [exportPanelOpen, setExportPanelOpen] = useState(false);
   const [exportMode, setExportMode] = useState<ExportMode>('plain');
-  const [overlayMode, setOverlayMode] = useState<OverlayMode>('none');
+  const [pinnedOverlay, setPinnedOverlay] = useState<OverlayMode>('none');
   const [isExporting, setIsExporting] = useState(false);
+
+  const effectiveOverlayMode: OverlayMode = exportPanelOpen
+    ? exportMode === 'plain'
+      ? 'none'
+      : exportMode
+    : pinnedOverlay;
+  const compassRingInteractive = exportPanelOpen && effectiveOverlayMode !== 'none';
 
   const [viewport, setViewport] = useState<Viewport>({
     panX: 160,
@@ -63,6 +70,9 @@ export function App() {
     setToolMode(mode);
     if (mode !== 'select') {
       setUnderlayMoveMode(false);
+      if (mode !== 'calibrate-orientation') {
+        setExportPanelOpen(false);
+      }
     }
   };
 
@@ -71,6 +81,7 @@ export function App() {
     store.addFurnitureFromPreset(preset, center);
     setToolMode('select');
     setLeftDrawerOpen(false);
+    setExportPanelOpen(false);
   };
 
   const handleAddCustom = (params: {
@@ -88,6 +99,7 @@ export function App() {
     });
     setToolMode('select');
     setLeftDrawerOpen(false);
+    setExportPanelOpen(false);
   };
 
   const handleDeleteSelected = () => {
@@ -126,7 +138,6 @@ export function App() {
             setLeftDrawerOpen(false);
             setRightDrawerOpen(false);
             setExportMode((prev) => (prev === 'plain' ? 'orientation' : prev));
-            setOverlayMode((prev) => (prev === 'none' ? 'orientation' : prev));
             handleSelectTool('select');
             return;
           }
@@ -141,8 +152,12 @@ export function App() {
         onUndo={store.undo}
         onRedo={store.redo}
         saveStatus={store.saveStatus}
-        onOpenRectModal={() => setRectModalOpen(true)}
+        onOpenRectModal={() => {
+          setExportPanelOpen(false);
+          setRectModalOpen(true);
+        }}
         onOpenUnderlayTab={() => {
+          setExportPanelOpen(false);
           setSidebarTab('underlay');
           setLeftDrawerOpen(true);
         }}
@@ -156,11 +171,13 @@ export function App() {
         onLoadSample={(id) => {
           store.loadSample(id);
           setToolMode('select');
+          setExportPanelOpen(false);
           setFitTrigger((n) => n + 1);
         }}
         onClearCanvas={() => {
           store.clearCanvas(false);
           setToolMode('select');
+          setExportPanelOpen(false);
         }}
         onToggleLeftDrawer={() => {
           setLeftDrawerOpen((o) => !o);
@@ -222,7 +239,12 @@ export function App() {
           rooms={store.rooms}
           conflicts={store.conflicts}
           selection={store.selection}
-          onSelect={store.setSelection}
+          onSelect={(sel) => {
+            store.setSelection(sel);
+            if (sel) {
+              setExportPanelOpen(false);
+            }
+          }}
           toolMode={toolMode}
           onChangeToolMode={handleSelectTool}
           snapEnabled={snapEnabled}
@@ -237,7 +259,21 @@ export function App() {
           onAddWall={store.addWall}
           onAddOpening={store.addOpening}
           onCalibrateUnderlay={store.calibrateUnderlayScale}
-          overlayMode={overlayMode}
+          overlayMode={effectiveOverlayMode}
+          compassRingInteractive={compassRingInteractive}
+          pinnedOverlay={pinnedOverlay}
+          onCyclePinnedOverlay={() =>
+            setPinnedOverlay((prev) =>
+              prev === 'none' ? 'orientation' : prev === 'orientation' ? 'bagua' : 'none',
+            )
+          }
+          exportPanelOpen={exportPanelOpen}
+          onCloseExportPanel={() => {
+            setExportPanelOpen(false);
+            if (toolMode === 'calibrate-orientation') {
+              setToolMode('select');
+            }
+          }}
           onPickOrientationReference={(ref) => {
             const top = store.doc.orientation?.topAzimuthDeg ?? 0;
             store.setOrientation({
@@ -251,7 +287,6 @@ export function App() {
             setToolMode('select');
             setExportPanelOpen(true);
             setExportMode((prev) => (prev === 'plain' ? 'orientation' : prev));
-            setOverlayMode((prev) => (prev === 'none' ? 'orientation' : prev));
           }}
           onRotate90={store.rotateFurniture90}
           onDuplicateFurniture={store.duplicateFurniture}
@@ -276,8 +311,6 @@ export function App() {
             doc={store.doc}
             exportMode={exportMode}
             onChangeExportMode={setExportMode}
-            overlayMode={overlayMode}
-            onChangeOverlayMode={setOverlayMode}
             toolMode={toolMode}
             onTogglePickOrientation={() =>
               handleSelectTool(

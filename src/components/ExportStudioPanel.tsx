@@ -18,7 +18,6 @@ import type {
   ExportMode,
   FloorPlanDocument,
   OrientationConfig,
-  OverlayMode,
   ToolMode,
 } from '../types/floorplan';
 import { CompassDialSlider } from './CompassDialSlider';
@@ -28,8 +27,6 @@ interface ExportStudioPanelProps {
   doc: FloorPlanDocument;
   exportMode: ExportMode;
   onChangeExportMode: (mode: ExportMode) => void;
-  overlayMode: OverlayMode;
-  onChangeOverlayMode: (mode: OverlayMode) => void;
   toolMode: ToolMode;
   onTogglePickOrientation: () => void;
   onUpdateLive: (updater: (prev: FloorPlanDocument) => FloorPlanDocument) => void;
@@ -52,7 +49,6 @@ export function ExportStudioPanel({
   doc,
   exportMode,
   onChangeExportMode,
-  onChangeOverlayMode,
   toolMode,
   onTogglePickOrientation,
   onUpdateLive,
@@ -133,9 +129,6 @@ export function ExportStudioPanel({
 
   const handleSelectMode = (mode: ExportMode) => {
     onChangeExportMode(mode);
-    onChangeOverlayMode(
-      mode === 'plain' ? 'none' : mode === 'orientation' ? 'orientation' : 'bagua',
-    );
   };
 
   const exportBtnText = isExporting

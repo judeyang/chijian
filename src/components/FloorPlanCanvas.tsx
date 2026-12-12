@@ -9,6 +9,7 @@ import {
 } from 'react';
 import {
   Check,
+  Compass,
   Copy,
   Maximize2,
   RotateCw,
@@ -77,6 +78,11 @@ interface FloorPlanCanvasProps {
   onAddOpening: (wallId: string, type: 'swing-door' | 'window', offset: number) => void;
   onCalibrateUnderlay: (p1: Point, p2: Point, realLengthMm: number) => boolean;
   overlayMode: OverlayMode;
+  compassRingInteractive: boolean;
+  pinnedOverlay: OverlayMode;
+  onCyclePinnedOverlay: () => void;
+  exportPanelOpen: boolean;
+  onCloseExportPanel: () => void;
   onPickOrientationReference: (ref: {
     point: Point;
     canvasDeg: number;
@@ -155,6 +161,11 @@ export function FloorPlanCanvas({
   onAddOpening,
   onCalibrateUnderlay,
   overlayMode,
+  compassRingInteractive,
+  pinnedOverlay,
+  onCyclePinnedOverlay,
+  exportPanelOpen,
+  onCloseExportPanel,
   onPickOrientationReference,
   onRotate90,
   onDuplicateFurniture,
@@ -366,6 +377,8 @@ export function FloorPlanCanvas({
           onChangeToolMode('select');
         } else if (underlayMoveMode) {
           onFinishUnderlayMove();
+        } else if (exportPanelOpen) {
+          onCloseExportPanel();
         } else {
           onSelect(null);
         }
@@ -464,9 +477,11 @@ export function FloorPlanCanvas({
   }, [
     drawAnchor,
     drawSnapResult,
+    exportPanelOpen,
     hoverWorld,
     onAddWall,
     onChangeToolMode,
+    onCloseExportPanel,
     onCommitSnapshot,
     onDeleteSelected,
     onFinishUnderlayMove,
@@ -2252,8 +2267,8 @@ export function FloorPlanCanvas({
             })()}
           </g>
 
-          {/* Interactive 360° Compass Ring (drag directly on canvas to rotate) */}
-          {overlayMode !== 'none' && houseCenterInfo && toolMode === 'select' && !underlayMoveMode && (() => {
+          {/* Interactive 360° Compass Ring (only active while calibrating/exporting) */}
+          {compassRingInteractive && houseCenterInfo && toolMode === 'select' && !underlayMoveMode && (() => {
             const { center } = houseCenterInfo;
             const ringR = cardinalAnchorRadius;
             const tickAngles: number[] = [];
@@ -2485,6 +2500,35 @@ export function FloorPlanCanvas({
           <Maximize2 size={14} />
           <span>居中</span>
         </button>
+        {!exportPanelOpen && (
+          <>
+            <span
+              style={{
+                width: 1,
+                height: 18,
+                background: 'var(--border-subtle)',
+                margin: '0 2px',
+              }}
+              aria-hidden="true"
+            />
+            <button
+              id="btn-toggle-ref-overlay"
+              type="button"
+              className={`btn btn-sm ${pinnedOverlay !== 'none' ? 'btn-soft' : ''}`}
+              title="切换只读方位 / 九宫八卦参考底纹（不影响拖拽家具）"
+              onClick={onCyclePinnedOverlay}
+            >
+              <Compass size={14} />
+              <span>
+                {pinnedOverlay === 'bagua'
+                  ? '参考: 九宫'
+                  : pinnedOverlay === 'orientation'
+                    ? '参考: 方位'
+                    : '参考: 关'}
+              </span>
+            </button>
+          </>
+        )}
       </div>
     </main>
   );
