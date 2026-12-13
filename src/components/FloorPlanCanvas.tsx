@@ -104,6 +104,7 @@ type DragState =
   | { kind: 'furniture'; itemId: string; offsetX: number; offsetY: number; snapshot: FloorPlanDocument; moved: boolean }
   | { kind: 'rotate'; itemId: string; cx: number; cy: number; snapshot: FloorPlanDocument }
   | { kind: 'wall-endpoint'; wallId: string; which: 'a' | 'b'; snapshot: FloorPlanDocument }
+  | { kind: 'wall-body'; wallId: string; startWorldX: number; startWorldY: number; startA: Point; startB: Point; snapshot: FloorPlanDocument }
   | { kind: 'opening'; openingId: string; wallId: string; halfWidth: number; snapshot: FloorPlanDocument }
   | { kind: 'underlay'; startWorldX: number; startWorldY: number; startUX: number; startUY: number; snapshot: FloorPlanDocument }
   | { kind: 'compass-ring'; cx: number; cy: number; startAngleDeg: number; startTopAzimuth: number; snapshot: FloorPlanDocument };
@@ -452,6 +453,31 @@ export function FloorPlanCanvas({
               ...prev,
               furniture: prev.furniture.map((f) =>
                 f.id === selection.id ? { ...f, x: f.x + dx, y: f.y + dy } : f,
+              ),
+            }));
+            onCommitSnapshot(snapBefore);
+          }
+        } else if (selection.kind === 'wall') {
+          const step = e.shiftKey ? 1 : 10;
+          let dx = 0;
+          let dy = 0;
+          if (e.key === 'ArrowLeft') dx = -step;
+          if (e.key === 'ArrowRight') dx = step;
+          if (e.key === 'ArrowUp') dy = -step;
+          if (e.key === 'ArrowDown') dy = step;
+          if (dx !== 0 || dy !== 0) {
+            e.preventDefault();
+            const snapBefore = docRef.current;
+            onUpdateLive((prev) => ({
+              ...prev,
+              walls: prev.walls.map((w) =>
+                w.id === selection.id
+                  ? {
+                      ...w,
+                      a: { x: w.a.x + dx, y: w.a.y + dy },
+                      b: { x: w.b.x + dx, y: w.b.y + dy },
+                    }
+                  : w,
               ),
             }));
             onCommitSnapshot(snapBefore);
@@ -813,6 +839,48 @@ export function FloorPlanCanvas({
         ...prev,
         walls: prev.walls.map((w) =>
           w.id === drag.wallId ? { ...w, [drag.which]: snapped.point } : w,
+        ),
+      }));
+      return;
+    }
+
+    if (drag.kind === 'wall-body') {
+      const dx = worldPt.x - drag.startWorldX;
+      const dy = worldPt.y - drag.startWorldY;
+      let candA = { x: Math.round(drag.startA.x + dx), y: Math.round(drag.startA.y + dy) };
+      let candB = { x: Math.round(drag.startB.x + dx), y: Math.round(drag.startB.y + dy) };
+
+      if (snapEnabled && !e.shiftKey) {
+        const thresh = 14 / viewportRef.current.scale;
+        let bestDist = thresh;
+        let snapDx = 0;
+        let snapDy = 0;
+        let hasSnap = false;
+        for (const other of docRef.current.walls) {
+          if (other.id === drag.wallId) continue;
+          for (const targetEp of [other.a, other.b]) {
+            for (const selfPt of [candA, candB]) {
+              const d = Math.hypot(targetEp.x - selfPt.x, targetEp.y - selfPt.y);
+              if (d < bestDist) {
+                bestDist = d;
+                snapDx = targetEp.x - selfPt.x;
+                snapDy = targetEp.y - selfPt.y;
+                hasSnap = true;
+              }
+            }
+          }
+        }
+        if (hasSnap) {
+          candA = { x: Math.round(candA.x + snapDx), y: Math.round(candA.y + snapDy) };
+          candB = { x: Math.round(candB.x + snapDx), y: Math.round(candB.y + snapDy) };
+        }
+      }
+
+      setSnapGuides([]);
+      onUpdateLive((prev) => ({
+        ...prev,
+        walls: prev.walls.map((w) =>
+          w.id === drag.wallId ? { ...w, a: candA, b: candB } : w,
         ),
       }));
       return;
@@ -1730,17 +1798,25 @@ export function FloorPlanCanvas({
                     strokeWidth={24 * inv}
                     style={{
                       cursor:
-                        toolMode === 'select' && !underlayMoveMode ? 'pointer' : 'inherit',
+                        toolMode === 'select' && !underlayMoveMode ? 'grab' : 'inherit',
                       pointerEvents:
                         toolMode === 'select' && !underlayMoveMode ? 'auto' : 'none',
                     }}
-                    onPointerDown={(e) => {
-                      if (toolMode !== 'select' || underlayMoveMode || e.button !== 0 || spaceDownRef.current) {
-                        return;
-                      }
-                      e.stopPropagation();
-                      onSelect({ kind: 'wall', id: wall.id });
-                    }}
+                    onPointerDown={(e) =>
+                      startChildPointerDown(e, () => {
+                        const wPt = clientToWorld(e.clientX, e.clientY);
+                        onSelect({ kind: 'wall', id: wall.id });
+                        return {
+                          kind: 'wall-body',
+                          wallId: wall.id,
+                          startWorldX: wPt.x,
+                          startWorldY: wPt.y,
+                          startA: { ...wall.a },
+                          startB: { ...wall.b },
+                          snapshot: docRef.current,
+                        };
+                      })
+                    }
                   />
 
                   {/* Wall length pill */}
