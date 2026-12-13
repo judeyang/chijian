@@ -207,7 +207,7 @@ export function snapWallPoint(
 
   let pt: Point = { x: Math.round(raw.x), y: Math.round(raw.y) };
 
-  // 2. Orthogonal (0/90/180/270) and 45° angle lock relative to anchor
+  // 2. Orthogonal (0/90/180/270) and 45° angle lock relative to anchor (kept narrow so oblique walls stay free)
   if (anchor && !freeAngle) {
     const dx = raw.x - anchor.x;
     const dy = raw.y - anchor.y;
@@ -219,14 +219,14 @@ export function snapWallPoint(
 
       let snappedAngle: number | null = null;
       for (const c of cardinals) {
-        if (Math.abs(deg - c) <= 18) {
+        if (Math.abs(deg - c) <= 6) {
           snappedAngle = c;
           break;
         }
       }
       if (snappedAngle === null) {
         for (const diag of diagonals) {
-          if (Math.abs(deg - diag) <= 6) {
+          if (Math.abs(deg - diag) <= 4) {
             snappedAngle = diag;
             break;
           }
@@ -243,41 +243,43 @@ export function snapWallPoint(
     }
   }
 
-  // 3. Project alignment onto existing endpoints along X and Y
+  // 3. Project alignment onto existing endpoints along X and Y (skipped when freeAngle is true)
   const guides: SnapGuide[] = [];
-  const alignThresh = thresholdMm * 0.75;
+  if (!freeAngle) {
+    const alignThresh = thresholdMm * 0.75;
 
-  let alignX: Point | null = null;
-  let alignXDist = alignThresh;
-  for (const ep of endpoints) {
-    const d = Math.abs(pt.x - ep.x);
-    if (d < alignXDist) {
-      alignXDist = d;
-      alignX = ep;
+    let alignX: Point | null = null;
+    let alignXDist = alignThresh;
+    for (const ep of endpoints) {
+      const d = Math.abs(pt.x - ep.x);
+      if (d < alignXDist) {
+        alignXDist = d;
+        alignX = ep;
+      }
     }
-  }
 
-  let alignY: Point | null = null;
-  let alignYDist = alignThresh;
-  for (const ep of endpoints) {
-    const d = Math.abs(pt.y - ep.y);
-    if (d < alignYDist) {
-      alignYDist = d;
-      alignY = ep;
+    let alignY: Point | null = null;
+    let alignYDist = alignThresh;
+    for (const ep of endpoints) {
+      const d = Math.abs(pt.y - ep.y);
+      if (d < alignYDist) {
+        alignYDist = d;
+        alignY = ep;
+      }
     }
-  }
 
-  // Respect orthogonal axis if anchor is horizontal/vertical
-  const lockedHoriz = anchor && Math.abs(pt.y - anchor.y) < 1;
-  const lockedVert = anchor && Math.abs(pt.x - anchor.x) < 1;
+    // Respect orthogonal axis if anchor is horizontal/vertical
+    const lockedHoriz = anchor && Math.abs(pt.y - anchor.y) < 1;
+    const lockedVert = anchor && Math.abs(pt.x - anchor.x) < 1;
 
-  if (alignX && !lockedVert) {
-    pt.x = alignX.x;
-    guides.push({ a: alignX, b: pt });
-  }
-  if (alignY && !lockedHoriz) {
-    pt.y = alignY.y;
-    guides.push({ a: alignY, b: pt });
+    if (alignX && !lockedVert) {
+      pt.x = alignX.x;
+      guides.push({ a: alignX, b: pt });
+    }
+    if (alignY && !lockedHoriz) {
+      pt.y = alignY.y;
+      guides.push({ a: alignY, b: pt });
+    }
   }
 
   return {

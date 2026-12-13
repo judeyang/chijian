@@ -276,6 +276,22 @@ describe('clearances & magnetic snapping', () => {
     );
     expect(wallSnap.point.y).toBe(0);
   });
+
+  it('allows oblique walls while preserving endpoint closure and narrow 6 deg snap', () => {
+    const walls: WallSegment[] = [{ id: 'w1', a: { x: 0, y: 0 }, b: { x: 0, y: 2000 } }];
+    // ~12 deg tilted wall (y=638 at x=3000) should NOT be forced to y=0
+    const tilted = snapWallPoint({ x: 3000, y: 638 }, { x: 0, y: 0 }, walls, 80, false);
+    expect(tilted.point.y).toBe(638);
+
+    // ~3 deg tilted wall (y=157 at x=3000) still snaps to 0 deg
+    const nearFlat = snapWallPoint({ x: 3000, y: 157 }, { x: 0, y: 0 }, walls, 80, false);
+    expect(nearFlat.point.y).toBe(0);
+
+    // Even with freeAngle=true, endpoints snap closed onto existing corners
+    const closed = snapWallPoint({ x: 20, y: 2020 }, { x: 3000, y: 638 }, walls, 80, true);
+    expect(closed.snappedToEndpoint).toBe(true);
+    expect(closed.point).toEqual({ x: 0, y: 2000 });
+  });
 });
 
 describe('orientation & bagua geometry', () => {

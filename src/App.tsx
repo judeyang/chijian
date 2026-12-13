@@ -348,6 +348,7 @@ export function App() {
             onDuplicateFurniture={store.duplicateFurniture}
             onDeleteFurniture={store.deleteFurniture}
             onUpdateWallLength={store.updateWallLength}
+            onUpdateWallAngle={store.updateWallAngle}
             onDeleteWall={store.deleteWall}
             onUpdateOpening={(id, patch) => store.updateOpening(id, patch)}
             onDeleteOpening={store.deleteOpening}

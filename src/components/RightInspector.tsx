@@ -47,6 +47,7 @@ interface RightInspectorProps {
   onDuplicateFurniture: (id: string) => void;
   onDeleteFurniture: (id: string) => void;
   onUpdateWallLength: (wallId: string, newLengthMm: number) => void;
+  onUpdateWallAngle: (wallId: string, newAngleDeg: number) => void;
   onDeleteWall: (wallId: string) => void;
   onUpdateOpening: (
     openingId: string,
@@ -76,6 +77,7 @@ export function RightInspector({
   onDuplicateFurniture,
   onDeleteFurniture,
   onUpdateWallLength,
+  onUpdateWallAngle,
   onDeleteWall,
   onUpdateOpening,
   onDeleteOpening,
@@ -103,6 +105,7 @@ export function RightInspector({
   const [depthInput, setDepthInput] = useState('');
   const [angleInput, setAngleInput] = useState('');
   const [wallLenInput, setWallLenInput] = useState('');
+  const [wallAngleInput, setWallAngleInput] = useState('');
   const [opWidthInput, setOpWidthInput] = useState('');
   const [opOffsetInput, setOpOffsetInput] = useState('');
 
@@ -110,7 +113,7 @@ export function RightInspector({
     if (selectedFurniture) {
       setWidthInput(formatNumberForInput(selectedFurniture.width, unit));
       setDepthInput(formatNumberForInput(selectedFurniture.depth, unit));
-      setAngleInput(String(Math.round(selectedFurniture.rotation)));
+      setAngleInput(String(Math.round(normalizeAngle(selectedFurniture.rotation) * 10) / 10));
     }
   }, [
     selectedFurniture?.id,
@@ -127,6 +130,16 @@ export function RightInspector({
         selectedWall.b.y - selectedWall.a.y,
       );
       setWallLenInput(formatNumberForInput(len, unit));
+      const deg = normalizeAngle(
+        (Math.atan2(
+          selectedWall.b.y - selectedWall.a.y,
+          selectedWall.b.x - selectedWall.a.x,
+        ) *
+          180) /
+          Math.PI,
+      );
+      const cleanDeg = Math.round(deg * 10) / 10;
+      setWallAngleInput(String(cleanDeg >= 360 ? 0 : cleanDeg));
     }
   }, [
     selectedWall?.id,
@@ -184,6 +197,71 @@ export function RightInspector({
       );
       setWallLenInput(formatNumberForInput(curr, unit));
     }
+  };
+
+  const commitWallAngle = () => {
+    if (!selectedWall) return;
+    const parsed = Number(wallAngleInput.trim());
+    if (wallAngleInput.trim() !== '' && Number.isFinite(parsed)) {
+      const clean = Math.round(normalizeAngle(parsed) * 10) / 10;
+      const finalDeg = clean >= 360 ? 0 : clean;
+      onUpdateWallAngle(selectedWall.id, finalDeg);
+      setWallAngleInput(String(finalDeg));
+    } else {
+      const deg = normalizeAngle(
+        (Math.atan2(
+          selectedWall.b.y - selectedWall.a.y,
+          selectedWall.b.x - selectedWall.a.x,
+        ) *
+          180) /
+          Math.PI,
+      );
+      const clean = Math.round(deg * 10) / 10;
+      setWallAngleInput(String(clean >= 360 ? 0 : clean));
+    }
+  };
+
+  const alignFurnitureToNearestWall = () => {
+    if (!selectedFurniture || doc.walls.length === 0) return;
+    let bestWall = doc.walls[0];
+    let bestDist = Infinity;
+    for (const w of doc.walls) {
+      const dx = w.b.x - w.a.x;
+      const dy = w.b.y - w.a.y;
+      const l2 = dx * dx + dy * dy;
+      if (l2 < 1) continue;
+      const t = Math.max(
+        0,
+        Math.min(
+          1,
+          ((selectedFurniture.x - w.a.x) * dx + (selectedFurniture.y - w.a.y) * dy) / l2,
+        ),
+      );
+      const d = Math.hypot(
+        selectedFurniture.x - (w.a.x + dx * t),
+        selectedFurniture.y - (w.a.y + dy * t),
+      );
+      if (d < bestDist) {
+        bestDist = d;
+        bestWall = w;
+      }
+    }
+    const baseDeg = normalizeAngle(
+      (Math.atan2(bestWall.b.y - bestWall.a.y, bestWall.b.x - bestWall.a.x) * 180) /
+        Math.PI,
+    );
+    let bestRot = baseDeg;
+    let minDiff = Infinity;
+    for (const k of [0, 90, 180, 270]) {
+      const cand = normalizeAngle(baseDeg + k);
+      const diff = Math.abs(((selectedFurniture.rotation - cand + 540) % 360) - 180);
+      if (diff < minDiff) {
+        minDiff = diff;
+        bestRot = cand;
+      }
+    }
+    const clean = Math.round(bestRot * 10) / 10;
+    onUpdateFurniture(selectedFurniture.id, { rotation: clean >= 360 ? 0 : clean });
   };
 
   const commitOpeningWidth = () => {
@@ -459,6 +537,17 @@ export function RightInspector({
                           {deg}°
                         </button>
                       ))}
+                      {doc.walls.length > 0 && (
+                        <button
+                          id="btn-align-nearest-wall"
+                          type="button"
+                          className="chip-btn"
+                          title="将家具旋转角度对齐到距离最近的墙体"
+                          onClick={alignFurnitureToNearestWall}
+                        >
+                          对齐最近墙体
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -631,6 +720,53 @@ export function RightInspector({
               </div>
             </div>
 
+            <div className="field-group">
+              <label className="field-label" htmlFor="inspector-wall-angle">
+                墙体角度（绕起点旋转）
+              </label>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  className="btn btn-sm mono"
+                  title="逆时针 -1°"
+                  onClick={() => {
+                    const curr = Number(wallAngleInput) || 0;
+                    onUpdateWallAngle(selectedWall.id, normalizeAngle(curr - 1));
+                  }}
+                >
+                  −1°
+                </button>
+                <div className="input-with-unit" style={{ flex: 1 }}>
+                  <input
+                    id="inspector-wall-angle"
+                    className="input"
+                    inputMode="decimal"
+                    value={wallAngleInput}
+                    onChange={(e) => setWallAngleInput(e.target.value)}
+                    onBlur={commitWallAngle}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') commitWallAngle();
+                    }}
+                  />
+                  <span className="input-unit-tag">°</span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm mono"
+                  title="顺时针 +1°"
+                  onClick={() => {
+                    const curr = Number(wallAngleInput) || 0;
+                    onUpdateWallAngle(selectedWall.id, normalizeAngle(curr + 1));
+                  }}
+                >
+                  +1°
+                </button>
+                <button type="button" className="btn btn-soft" onClick={commitWallAngle}>
+                  应用
+                </button>
+              </div>
+            </div>
+
             <div className="card-box">
               <div className="section-label">坐标与角度</div>
               <div className="mono" style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>
@@ -640,18 +776,7 @@ export function RightInspector({
                 终点 ({formatLength(selectedWall.b.x, unit, false)},{' '}
                 {formatLength(selectedWall.b.y, unit, false)})
                 <br />
-                角度{' '}
-                {Math.round(
-                  normalizeAngle(
-                    (Math.atan2(
-                      selectedWall.b.y - selectedWall.a.y,
-                      selectedWall.b.x - selectedWall.a.x,
-                    ) *
-                      180) /
-                      Math.PI,
-                  ),
-                )}
-                °
+                当前角度 {wallAngleInput}°
               </div>
             </div>
 

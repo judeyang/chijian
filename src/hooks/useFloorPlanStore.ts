@@ -7,7 +7,7 @@ import {
 import { evaluateAllConflicts } from '../geometry/conflicts';
 import { computeTopAzimuthFromReference } from '../geometry/orientation';
 import { detectClosedRooms } from '../geometry/rooms';
-import { normalizeAngle } from '../geometry/units';
+import { degToRad, normalizeAngle } from '../geometry/units';
 import {
   convertRecognizedToDocumentPart,
   type RecognizedFloorPlan,
@@ -208,6 +208,28 @@ export function useFloorPlanStore() {
             const offset = Math.max(0, Math.min(op.offset, newLengthMm - width));
             return { ...op, width, offset };
           }),
+        };
+      });
+    },
+    [mutate],
+  );
+
+  const updateWallAngle = useCallback(
+    (wallId: string, newAngleDeg: number) => {
+      if (!Number.isFinite(newAngleDeg)) return;
+      mutate((prev) => {
+        const target = prev.walls.find((w) => w.id === wallId);
+        if (!target) return prev;
+        const len = Math.hypot(target.b.x - target.a.x, target.b.y - target.a.y);
+        if (len < 1) return prev;
+        const rad = degToRad(normalizeAngle(newAngleDeg));
+        const newB: Point = {
+          x: Math.round(target.a.x + Math.cos(rad) * len),
+          y: Math.round(target.a.y + Math.sin(rad) * len),
+        };
+        return {
+          ...prev,
+          walls: prev.walls.map((w) => (w.id === wallId ? { ...w, b: newB } : w)),
         };
       });
     },
@@ -728,6 +750,7 @@ export function useFloorPlanStore() {
     addWall,
     updateWallEndpoint,
     updateWallLength,
+    updateWallAngle,
     deleteWall,
     createRectRoom,
     addOpening,

@@ -317,8 +317,8 @@ export function FloorPlanCanvas({
   const drawSnapResult = useMemo(() => {
     if (toolMode !== 'draw-wall' || !hoverWorld) return null;
     const thresh = 14 / viewport.scale;
-    return snapWallPoint(hoverWorld, drawAnchor, doc.walls, thresh, shiftDown);
-  }, [doc.walls, drawAnchor, hoverWorld, shiftDown, toolMode, viewport.scale]);
+    return snapWallPoint(hoverWorld, drawAnchor, doc.walls, thresh, !snapEnabled || shiftDown);
+  }, [doc.walls, drawAnchor, hoverWorld, shiftDown, snapEnabled, toolMode, viewport.scale]);
 
   // Compute opening placement preview
   const openingPreview = useMemo(() => {
@@ -573,7 +573,7 @@ export function FloorPlanCanvas({
 
     if (toolMode === 'draw-wall') {
       const thresh = 14 / viewport.scale;
-      const snapRes = snapWallPoint(worldPt, drawAnchor, doc.walls, thresh, e.shiftKey);
+      const snapRes = snapWallPoint(worldPt, drawAnchor, doc.walls, thresh, !snapEnabled || e.shiftKey);
       if (!drawAnchor) {
         setDrawAnchor(snapRes.point);
         setTypedWallLength('');
@@ -752,16 +752,40 @@ export function FloorPlanCanvas({
       let deg =
         (Math.atan2(worldPt.y - drag.cy, worldPt.x - drag.cx) * 180) / Math.PI + 90;
       deg = normalizeAngle(deg);
-      if (!e.shiftKey) {
-        const nearest15 = Math.round(deg / 15) * 15;
-        if (Math.abs(deg - nearest15) <= 5.5) {
-          deg = normalizeAngle(nearest15);
+      if (snapEnabled && !e.shiftKey) {
+        let bestOblique: number | null = null;
+        let bestObliqueDiff = 4;
+        for (const w of docRef.current.walls) {
+          const wx = w.b.x - w.a.x;
+          const wy = w.b.y - w.a.y;
+          if (Math.hypot(wx, wy) < 80) continue;
+          const base = normalizeAngle((Math.atan2(wy, wx) * 180) / Math.PI);
+          for (const k of [0, 90, 180, 270]) {
+            const cand = normalizeAngle(base + k);
+            const diff = Math.abs(((deg - cand + 540) % 360) - 180);
+            if (diff < bestObliqueDiff) {
+              bestObliqueDiff = diff;
+              bestOblique = cand;
+            }
+          }
         }
+        if (bestOblique !== null) {
+          deg = Math.round(bestOblique * 10) / 10;
+        } else {
+          const nearest15 = Math.round(deg / 15) * 15;
+          if (Math.abs(deg - nearest15) <= 5.5) {
+            deg = normalizeAngle(nearest15);
+          } else {
+            deg = Math.round(deg);
+          }
+        }
+      } else {
+        deg = Math.round(deg);
       }
       onUpdateLive((prev) => ({
         ...prev,
         furniture: prev.furniture.map((f) =>
-          f.id === drag.itemId ? { ...f, rotation: Math.round(deg) } : f,
+          f.id === drag.itemId ? { ...f, rotation: normalizeAngle(deg) } : f,
         ),
       }));
       return;
@@ -776,9 +800,13 @@ export function FloorPlanCanvas({
           : thisWall.a
         : null;
       const thresh = 14 / viewportRef.current.scale;
-      const snapped = snapEnabled
-        ? snapWallPoint(worldPt, anchor, otherWalls, thresh, e.shiftKey)
-        : { point: { x: Math.round(worldPt.x), y: Math.round(worldPt.y) }, guides: [] };
+      const snapped = snapWallPoint(
+        worldPt,
+        anchor,
+        otherWalls,
+        thresh,
+        !snapEnabled || e.shiftKey,
+      );
       setSnapGuides(snapped.guides);
 
       onUpdateLive((prev) => ({
@@ -1891,7 +1919,17 @@ export function FloorPlanCanvas({
                       if (previewLen * viewport.scale < 24) return null;
                       const mx = (drawAnchor.x + drawSnapResult.point.x) / 2;
                       const my = (drawAnchor.y + drawSnapResult.point.y) / 2 - 18 * inv;
-                      const label = formatLength(previewLen, doc.unit);
+                      const previewDeg = Math.round(
+                        normalizeAngle(
+                          (Math.atan2(
+                            drawSnapResult.point.y - drawAnchor.y,
+                            drawSnapResult.point.x - drawAnchor.x,
+                          ) *
+                            180) /
+                            Math.PI,
+                        ),
+                      );
+                      const label = `${formatLength(previewLen, doc.unit)} · ${previewDeg}°`;
                       const pw = (label.length * 8 + 16) * inv;
                       return (
                         <g transform={`translate(${mx}, ${my})`}>
