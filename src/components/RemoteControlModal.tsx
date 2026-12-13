@@ -4,7 +4,6 @@ import {
   Copy,
   Link2,
   PlugZap,
-  Radio,
   Terminal,
   Unplug,
   X,
@@ -114,8 +113,8 @@ chijian inspect --json
             className="modal-title"
             style={{ display: 'flex', alignItems: 'center', gap: 8 }}
           >
-            <Radio size={17} style={{ color: 'var(--accent)' }} />
-            Agent 远程控制与实时画布
+            <Terminal size={17} style={{ color: 'var(--accent)' }} />
+            连接 CLI / AI 实时画图
           </h3>
           <button type="button" className="btn btn-icon btn-sm" onClick={onClose}>
             <X size={16} />
@@ -134,10 +133,10 @@ chijian inspect --json
               <div className="remote-hero-box">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
                   <Terminal size={16} style={{ color: 'var(--accent)' }} />
-                  <span>方式一：把当前画布交给 Agent 远程绘制 / 微调</span>
+                  <span>开启当前画布的 CLI 连接</span>
                 </div>
                 <p className="hint-text" style={{ margin: '6px 0 12px' }}>
-                  开启云端实时房间后，AI Agent 可通过 <code>chijian</code> CLI 直接往你的画布里画墙、摆家具、做过道净距体检，网页端毫秒级同步画面，你也能随时手动拖拽修改。
+                  开启独立房间后，AI 或命令行可通过 <code>chijian</code> CLI 直接画图，并实时同步到当前画布。
                 </p>
                 <button
                   id="btn-create-remote-room"
@@ -147,7 +146,7 @@ chijian inspect --json
                   onClick={onCreateRoom}
                 >
                   <PlugZap size={15} />
-                  <span>{busy ? '正在创建实时房间…' : '开启远程控制房间'}</span>
+                  <span>{busy ? '正在创建房间…' : '开启 CLI 连接'}</span>
                 </button>
               </div>
 
@@ -158,7 +157,7 @@ chijian inspect --json
               <div className="field-group">
                 <span className="field-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <Link2 size={14} />
-                  方式二：输入 Agent 发来的房间链接或房间号加入观看
+                  已有房间链接？粘贴加入观看
                 </span>
                 <input
                   id="input-join-room"
@@ -191,7 +190,7 @@ chijian inspect --json
                     disabled={busy || !joinInput.trim()}
                     onClick={() => void handleJoinSubmit()}
                   >
-                    加入远程房间
+                    加入
                   </button>
                 </div>
               </div>
@@ -228,7 +227,7 @@ chijian inspect --json
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                     <span className="field-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <Terminal size={14} style={{ color: 'var(--accent)' }} />
-                      发给 AI Agent（自带说明与接入命令，直接粘贴即可）
+                      复制发给 AI（含连接命令与用法）
                     </span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <button
@@ -238,7 +237,7 @@ chijian inspect --json
                         onClick={() => void handleCopy('cli', cliCommand)}
                       >
                         {copiedKey === 'cli' ? <Check size={13} /> : <Copy size={13} />}
-                        <span>{copiedKey === 'cli' ? '已复制命令' : '仅复制命令'}</span>
+                        <span>{copiedKey === 'cli' ? '已复制' : '仅命令'}</span>
                       </button>
                       <button
                         id="btn-copy-agent-prompt"
@@ -247,7 +246,7 @@ chijian inspect --json
                         onClick={() => void handleCopy('prompt', agentPrompt)}
                       >
                         {copiedKey === 'prompt' ? <Check size={13} /> : <Copy size={13} />}
-                        <span>{copiedKey === 'prompt' ? '已复制整段话术' : '复制发给 Agent'}</span>
+                        <span>{copiedKey === 'prompt' ? '已复制' : '复制发给 AI'}</span>
                       </button>
                     </div>
                   </div>
@@ -267,7 +266,7 @@ chijian inspect --json
               onClick={onDisconnect}
             >
               <Unplug size={15} />
-              <span>断开远程控制</span>
+              <span>断开连接</span>
             </button>
           )}
           <button type="button" className="btn" onClick={onClose}>

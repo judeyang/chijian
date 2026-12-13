@@ -11,11 +11,11 @@ import {
   Menu,
   MousePointer2,
   Pencil,
-  Radio,
   Redo2,
   Ruler,
   SlidersHorizontal,
   Square,
+  Terminal,
   Trash2,
   Undo2,
 } from 'lucide-react';
@@ -248,15 +248,15 @@ export function TopBar({
           type="button"
           className={`btn ${roomSyncStatus === 'connected' ? 'btn-soft' : ''}`}
           onClick={onOpenRemoteModal}
-          title="连接 AI Agent / CLI 远程实时控制画布"
+          title="连接 CLI / AI 实时画图"
         >
-          <Radio size={15} />
+          <Terminal size={15} />
           <span className="remote-btn-label">
             {roomSyncStatus === 'connected'
-              ? '远程已连'
+              ? 'CLI 已连'
               : roomSyncStatus === 'reconnecting' || roomSyncStatus === 'connecting'
                 ? '连接中…'
-                : '远程'}
+                : '连接 CLI'}
           </span>
           {roomSyncStatus === 'connected' && <span className="remote-dot-inline" aria-hidden="true" />}
         </button>
