@@ -20,7 +20,6 @@ interface RemoteControlModalProps {
   lastRemoteUpdateAt: number | null;
   errorMessage: string | null;
   busy: boolean;
-  shareUrl: string | null;
   cliCommand: string | null;
   onClose: () => void;
   onCreateRoom: () => void;
@@ -37,7 +36,6 @@ export function RemoteControlModal({
   lastRemoteUpdateAt,
   errorMessage,
   busy,
-  shareUrl,
   cliCommand,
   onClose,
   onCreateRoom,
@@ -46,7 +44,7 @@ export function RemoteControlModal({
 }: RemoteControlModalProps) {
   const [joinInput, setJoinInput] = useState('');
   const [joinToken, setJoinToken] = useState('');
-  const [copiedKey, setCopiedKey] = useState<'prompt' | 'cli' | 'url' | null>(null);
+  const [copiedKey, setCopiedKey] = useState<'prompt' | 'cli' | null>(null);
 
   if (!open) return null;
 
@@ -72,7 +70,7 @@ chijian inspect --json
 请先接入并运行 chijian inspect，简单汇报当前画面状态，然后按我接下来的需求画图或优化布局。`
     : null;
 
-  const handleCopy = async (key: 'prompt' | 'cli' | 'url', text: string) => {
+  const handleCopy = async (key: 'prompt' | 'cli', text: string) => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedKey(key);
@@ -230,7 +228,7 @@ chijian inspect --json
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                     <span className="field-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <Terminal size={14} style={{ color: 'var(--accent)' }} />
-                      1. 发给 AI Agent（自带说明与接入命令，直接粘贴即可）
+                      发给 AI Agent（自带说明与接入命令，直接粘贴即可）
                     </span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <button
@@ -254,26 +252,6 @@ chijian inspect --json
                     </div>
                   </div>
                   <pre className="copy-prompt-box">{agentPrompt}</pre>
-                </div>
-              )}
-
-              {shareUrl && (
-                <div className="field-group">
-                  <span className="field-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Link2 size={14} style={{ color: 'var(--accent)' }} />
-                    2. 协作 / 浏览器实时观看链接
-                  </span>
-                  <div className="copy-row">
-                    <code className="copy-code">{shareUrl}</code>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => void handleCopy('url', shareUrl)}
-                    >
-                      {copiedKey === 'url' ? <Check size={14} /> : <Copy size={14} />}
-                      <span>{copiedKey === 'url' ? '已复制' : '复制链接'}</span>
-                    </button>
-                  </div>
                 </div>
               )}
             </>

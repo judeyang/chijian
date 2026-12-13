@@ -413,7 +413,6 @@ export function App() {
         lastRemoteUpdateAt={roomSync.lastRemoteUpdateAt}
         errorMessage={roomSync.errorMessage}
         busy={roomSync.busy}
-        shareUrl={roomSync.shareUrl}
         cliCommand={roomSync.cliCommand}
         onClose={() => setRemoteModalOpen(false)}
         onCreateRoom={() => {
