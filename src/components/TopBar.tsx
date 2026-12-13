@@ -11,6 +11,7 @@ import {
   Menu,
   MousePointer2,
   Pencil,
+  Radio,
   Redo2,
   Ruler,
   SlidersHorizontal,
@@ -19,6 +20,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import { SAMPLE_TEMPLATES } from '../data/presets';
+import type { RoomSyncStatus } from '../hooks/useRoomSync';
 import type { ToolMode, Unit } from '../types/floorplan';
 
 interface TopBarProps {
@@ -38,6 +40,8 @@ interface TopBarProps {
   hasOrientation: boolean;
   onExportPng: () => void;
   isExporting: boolean;
+  roomSyncStatus: RoomSyncStatus;
+  onOpenRemoteModal: () => void;
   onLoadSample: (id: string) => void;
   onClearCanvas: () => void;
   onToggleLeftDrawer: () => void;
@@ -61,6 +65,8 @@ export function TopBar({
   hasOrientation,
   onExportPng,
   isExporting,
+  roomSyncStatus,
+  onOpenRemoteModal,
   onLoadSample,
   onClearCanvas,
   onToggleLeftDrawer,
@@ -236,6 +242,24 @@ export function TopBar({
             <Redo2 size={15} />
           </button>
         </div>
+
+        <button
+          id="btn-remote-control"
+          type="button"
+          className={`btn ${roomSyncStatus === 'connected' ? 'btn-soft' : ''}`}
+          onClick={onOpenRemoteModal}
+          title="连接 AI Agent / CLI 远程实时控制画布"
+        >
+          <Radio size={15} />
+          <span className="remote-btn-label">
+            {roomSyncStatus === 'connected'
+              ? '远程已连'
+              : roomSyncStatus === 'reconnecting' || roomSyncStatus === 'connecting'
+                ? '连接中…'
+                : '远程'}
+          </span>
+          {roomSyncStatus === 'connected' && <span className="remote-dot-inline" aria-hidden="true" />}
+        </button>
 
         <button
           id="btn-export-png"

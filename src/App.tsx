@@ -5,10 +5,12 @@ import { ExportStudioPanel } from './components/ExportStudioPanel';
 import { FloorPlanCanvas } from './components/FloorPlanCanvas';
 import { LeftSidebar, type SidebarTab } from './components/LeftSidebar';
 import { QuickRectRoomModal } from './components/QuickRectRoomModal';
+import { RemoteControlModal } from './components/RemoteControlModal';
 import { RightInspector } from './components/RightInspector';
 import { TopBar } from './components/TopBar';
 import { computeRefAzimuthFromTop } from './geometry/orientation';
 import { useFloorPlanStore } from './hooks/useFloorPlanStore';
+import { useRoomSync } from './hooks/useRoomSync';
 import { exportFloorPlanToPng } from './services/exportPng';
 import type {
   ExportMode,
@@ -28,6 +30,7 @@ export function App() {
   const [underlayMoveMode, setUnderlayMoveMode] = useState(false);
   const [rectModalOpen, setRectModalOpen] = useState(false);
   const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [remoteModalOpen, setRemoteModalOpen] = useState(false);
   const [exportPanelOpen, setExportPanelOpen] = useState(false);
   const [exportMode, setExportMode] = useState<ExportMode>('plain');
   const [pinnedOverlay, setPinnedOverlay] = useState<OverlayMode>('none');
@@ -47,6 +50,22 @@ export function App() {
   });
   const [svgSize, setSvgSize] = useState({ width: 900, height: 640 });
   const [fitTrigger, setFitTrigger] = useState(0);
+
+  const handleRemoteDoc = useCallback(
+    (nextDoc: typeof store.doc, meta: { isInitialSync: boolean }) => {
+      store.replaceFromRemote(nextDoc);
+      if (meta.isInitialSync && (nextDoc.walls.length > 0 || nextDoc.furniture.length > 0)) {
+        setFitTrigger((n) => n + 1);
+      }
+    },
+    [store.replaceFromRemote],
+  );
+
+  const roomSync = useRoomSync({ onRemoteDoc: handleRemoteDoc });
+
+  useEffect(() => {
+    roomSync.pushLocalDoc(store.doc);
+  }, [store.doc, roomSync.pushLocalDoc]);
 
   const getViewportCenterWorld = useCallback((): Point => {
     return {
@@ -168,6 +187,8 @@ export function App() {
           setRightDrawerOpen(false);
         }}
         isExporting={isExporting}
+        roomSyncStatus={roomSync.status}
+        onOpenRemoteModal={() => setRemoteModalOpen(true)}
         onLoadSample={(id) => {
           store.loadSample(id);
           setToolMode('select');
@@ -381,6 +402,25 @@ export function App() {
           setToolMode('select');
           setFitTrigger((n) => n + 1);
         }}
+      />
+
+      <RemoteControlModal
+        open={remoteModalOpen}
+        status={roomSync.status}
+        roomId={roomSync.credentials?.roomId ?? null}
+        connectedClients={roomSync.connectedClients}
+        version={roomSync.version}
+        lastRemoteUpdateAt={roomSync.lastRemoteUpdateAt}
+        errorMessage={roomSync.errorMessage}
+        busy={roomSync.busy}
+        shareUrl={roomSync.shareUrl}
+        cliCommand={roomSync.cliCommand}
+        onClose={() => setRemoteModalOpen(false)}
+        onCreateRoom={() => {
+          void roomSync.createRoom(store.doc);
+        }}
+        onJoinRoom={(input, tok) => roomSync.connectRoom(input, tok)}
+        onDisconnect={roomSync.disconnect}
       />
     </div>
   );

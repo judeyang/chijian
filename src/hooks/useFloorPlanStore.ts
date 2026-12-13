@@ -732,6 +732,17 @@ export function useFloorPlanStore() {
     [mutate],
   );
 
+  const replaceFromRemote = useCallback((nextDoc: FloorPlanDocument) => {
+    setDoc(nextDoc);
+    setSelection((sel) => {
+      if (!sel) return null;
+      if (sel.kind === 'wall' && nextDoc.walls.some((w) => w.id === sel.id)) return sel;
+      if (sel.kind === 'opening' && nextDoc.openings.some((o) => o.id === sel.id)) return sel;
+      if (sel.kind === 'furniture' && nextDoc.furniture.some((f) => f.id === sel.id)) return sel;
+      return null;
+    });
+  }, []);
+
   return {
     doc,
     rooms,
@@ -746,6 +757,7 @@ export function useFloorPlanStore() {
     redo,
     updateLive,
     commitHistorySnapshot,
+    replaceFromRemote,
     setUnit,
     addWall,
     updateWallEndpoint,

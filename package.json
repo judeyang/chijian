@@ -1,11 +1,16 @@
 {
   "name": "room-planner",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
+  "bin": {
+    "chijian": "./dist-cli/chijian.mjs"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:worker": "rolldown worker/index.ts --format esm --external cloudflare:workers --minify --file dist-worker/worker.mjs",
+    "build:cli": "rolldown cli/chijian.ts --platform node --format esm --file dist-cli/chijian.mjs && node -e \"const fs=require('fs'),p='dist-cli/chijian.mjs',s=fs.readFileSync(p,'utf8');if(!s.startsWith('#!/usr/bin/env node'))fs.writeFileSync(p,'#!/usr/bin/env node\\n'+s);fs.chmodSync(p,0o755);\"",
     "test": "vitest run",
     "lint": "oxlint",
     "preview": "vite preview"
