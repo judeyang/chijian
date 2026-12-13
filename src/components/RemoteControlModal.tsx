@@ -46,13 +46,33 @@ export function RemoteControlModal({
 }: RemoteControlModalProps) {
   const [joinInput, setJoinInput] = useState('');
   const [joinToken, setJoinToken] = useState('');
-  const [copiedKey, setCopiedKey] = useState<'cli' | 'url' | null>(null);
+  const [copiedKey, setCopiedKey] = useState<'prompt' | 'cli' | 'url' | null>(null);
 
   if (!open) return null;
 
   const isConnectedOrActive = Boolean(roomId);
 
-  const handleCopy = async (key: 'cli' | 'url', text: string) => {
+  const agentPrompt = cliCommand
+    ? `请使用本机已安装的 chijian CLI 连接到我正在编辑的「尺间」实时户型画布（你的修改会实时同步到我的浏览器）：
+
+1. 先执行命令接入房间并读取当前户型：
+${cliCommand}
+chijian inspect --json
+
+2. 常用画图与体检指令（长度支持 mm / cm / m，画布坐标 +X 向右、+Y 向下）：
+- chijian rect <宽> <深> --replace          生成矩形房间
+- chijian wall add / update / move / rm    画墙、改角度长度、整体移墙
+- chijian opening add <wallId> swing-door|sliding-door|window --offset <偏移>
+- chijian furniture presets                查看内置家具预设 ID
+- chijian furniture add / update / rm      摆放、旋转或调整家具
+- chijian batch '<JSON数组>'               批量原子执行多步指令
+- chijian check --min-passage 60cm         检查重叠、挡门与过道净距
+- chijian help                             查看完整命令用法
+
+请先接入并运行 chijian inspect，简单汇报当前画面状态，然后按我接下来的需求画图或优化布局。`
+    : null;
+
+  const handleCopy = async (key: 'prompt' | 'cli' | 'url', text: string) => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedKey(key);
@@ -205,26 +225,35 @@ export function RemoteControlModal({
                 )}
               </div>
 
-              {cliCommand && (
+              {cliCommand && agentPrompt && (
                 <div className="field-group">
-                  <span className="field-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Terminal size={14} style={{ color: 'var(--accent)' }} />
-                    1. 发给 AI Agent 执行接入（只需运行一次）
-                  </span>
-                  <div className="copy-row">
-                    <code className="copy-code">{cliCommand}</code>
-                    <button
-                      type="button"
-                      className="btn btn-soft btn-sm"
-                      onClick={() => void handleCopy('cli', cliCommand)}
-                    >
-                      {copiedKey === 'cli' ? <Check size={14} /> : <Copy size={14} />}
-                      <span>{copiedKey === 'cli' ? '已复制' : '复制命令'}</span>
-                    </button>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                    <span className="field-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <Terminal size={14} style={{ color: 'var(--accent)' }} />
+                      1. 发给 AI Agent（自带说明与接入命令，直接粘贴即可）
+                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <button
+                        id="btn-copy-agent-cli-only"
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => void handleCopy('cli', cliCommand)}
+                      >
+                        {copiedKey === 'cli' ? <Check size={13} /> : <Copy size={13} />}
+                        <span>{copiedKey === 'cli' ? '已复制命令' : '仅复制命令'}</span>
+                      </button>
+                      <button
+                        id="btn-copy-agent-prompt"
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => void handleCopy('prompt', agentPrompt)}
+                      >
+                        {copiedKey === 'prompt' ? <Check size={13} /> : <Copy size={13} />}
+                        <span>{copiedKey === 'prompt' ? '已复制整段话术' : '复制发给 Agent'}</span>
+                      </button>
+                    </div>
                   </div>
-                  <span className="hint-text">
-                    接入后，Agent 运行 <code>chijian rect</code> / <code>chijian wall add</code> / <code>chijian furniture add</code> / <code>chijian check</code> 会直接控制当前画布。
-                  </span>
+                  <pre className="copy-prompt-box">{agentPrompt}</pre>
                 </div>
               )}
 
