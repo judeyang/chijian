@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseProjectFile, serializeProjectFile } from '../../services/projectFile';
 import { applyDocumentOps, createEmptyDocument, sanitizeDocument } from '../documentOps';
 import { inspectFloorPlan } from '../inspect';
 
@@ -73,5 +74,49 @@ describe('core documentOps & inspect', () => {
     expect(clean.unit).toBe('m');
     expect(clean.openings).toHaveLength(1);
     expect(clean.furniture[0].layer).toBe('solid');
+  });
+
+  it('round-trips editable .chijian.json project files with optional embedded underlay', () => {
+    const start = createEmptyDocument('cm');
+    const { doc } = applyDocumentOps(start, [
+      { type: 'create-rect-room', widthMm: 3600, depthMm: 3000, replaceWalls: true },
+      { type: 'add-furniture', id: 'sofa', presetId: 'sofa-2', x: 1800, y: 1200 },
+    ]);
+
+    const plainText = serializeProjectFile(doc);
+    const parsedPlain = parseProjectFile(plainText);
+    expect(parsedPlain.doc.walls).toHaveLength(4);
+    expect(parsedPlain.doc.furniture[0].id).toBe('sofa');
+    expect(parsedPlain.embeddedUnderlayDataUrl).toBeNull();
+
+    const docWithUnderlay = {
+      ...doc,
+      underlay: {
+        imageId: 'img-test1',
+        naturalWidth: 800,
+        naturalHeight: 600,
+        x: 0,
+        y: 0,
+        mmPerPixel: 5,
+        calibrated: true,
+        rotation: 0,
+        opacity: 0.5,
+        visible: true,
+        locked: false,
+      },
+    };
+    const fakeDataUrl = 'data:image/png;base64,iVBORw0KGgo=';
+    const withImgText = serializeProjectFile(docWithUnderlay, fakeDataUrl);
+    const parsedWithImg = parseProjectFile(withImgText);
+    expect(parsedWithImg.doc.underlay?.imageId).toBe('img-test1');
+    expect(parsedWithImg.embeddedUnderlayDataUrl).toBe(fakeDataUrl);
+
+    const parsedWrapped = parseProjectFile(
+      JSON.stringify({ doc: docWithUnderlay, embeddedUnderlayDataUrl: fakeDataUrl }),
+    );
+    expect(parsedWrapped.doc.walls).toHaveLength(4);
+    expect(parsedWrapped.embeddedUnderlayDataUrl).toBe(fakeDataUrl);
+
+    expect(() => parseProjectFile('not json')).toThrow();
   });
 });

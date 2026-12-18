@@ -743,6 +743,35 @@ export function useFloorPlanStore() {
     });
   }, []);
 
+  const importProject = useCallback(
+    async (
+      nextDoc: FloorPlanDocument,
+      embeddedUnderlayDataUrl: string | null,
+    ): Promise<void> => {
+      let finalDoc = nextDoc;
+      if (nextDoc.underlay) {
+        if (embeddedUnderlayDataUrl) {
+          await saveUnderlayBlob(nextDoc.underlay.imageId, embeddedUnderlayDataUrl);
+          setUnderlayDataUrl(embeddedUnderlayDataUrl);
+        } else {
+          const existing = await loadUnderlayBlob(nextDoc.underlay.imageId);
+          if (existing) {
+            setUnderlayDataUrl(existing);
+          } else {
+            finalDoc = { ...nextDoc, underlay: null };
+            setUnderlayDataUrl(null);
+          }
+        }
+      } else {
+        setUnderlayDataUrl(null);
+      }
+
+      mutate(() => finalDoc);
+      setSelection(null);
+    },
+    [mutate],
+  );
+
   return {
     doc,
     rooms,
@@ -758,6 +787,7 @@ export function useFloorPlanStore() {
     updateLive,
     commitHistorySnapshot,
     replaceFromRemote,
+    importProject,
     setUnit,
     addWall,
     updateWallEndpoint,

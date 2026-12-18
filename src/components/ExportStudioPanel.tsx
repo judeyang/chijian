@@ -6,6 +6,7 @@ import {
   Grid3X3,
   LayoutTemplate,
   RotateCcw,
+  Save,
   X,
 } from 'lucide-react';
 import {
@@ -33,6 +34,7 @@ interface ExportStudioPanelProps {
   onCommitSnapshot: (snapshot: FloorPlanDocument) => void;
   onUpdateOrientation: (next: OrientationConfig | null) => void;
   onConfirmExport: (mode: ExportMode) => void;
+  onSaveProject?: () => void;
   isExporting: boolean;
   onClose: () => void;
 }
@@ -55,6 +57,7 @@ export function ExportStudioPanel({
   onCommitSnapshot,
   onUpdateOrientation,
   onConfirmExport,
+  onSaveProject,
   isExporting,
   onClose,
 }: ExportStudioPanelProps) {
@@ -361,7 +364,7 @@ export function ExportStudioPanel({
         )}
       </div>
 
-      <div className="export-panel-footer">
+      <div className="export-panel-footer" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <button
           id="btn-confirm-export-png"
           type="button"
@@ -373,6 +376,18 @@ export function ExportStudioPanel({
           <Download size={16} />
           {exportBtnText}
         </button>
+        {onSaveProject && (
+          <button
+            id="btn-panel-save-project"
+            type="button"
+            className="btn"
+            style={{ width: '100%', height: 34 }}
+            onClick={onSaveProject}
+          >
+            <Save size={14} />
+            保存可编辑工程 (.chijian.json)
+          </button>
+        )}
       </div>
     </aside>
   );

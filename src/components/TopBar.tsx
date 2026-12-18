@@ -5,6 +5,7 @@ import {
   Compass,
   DoorOpen,
   Download,
+  FolderOpen,
   Image as ImageIcon,
   Layers,
   Magnet,
@@ -13,6 +14,7 @@ import {
   Pencil,
   Redo2,
   Ruler,
+  Save,
   SlidersHorizontal,
   Square,
   Terminal,
@@ -42,6 +44,8 @@ interface TopBarProps {
   isExporting: boolean;
   roomSyncStatus: RoomSyncStatus;
   onOpenRemoteModal: () => void;
+  onSaveProject: () => void;
+  onImportProjectFile: (file: File) => void;
   onLoadSample: (id: string) => void;
   onClearCanvas: () => void;
   onToggleLeftDrawer: () => void;
@@ -67,6 +71,8 @@ export function TopBar({
   isExporting,
   roomSyncStatus,
   onOpenRemoteModal,
+  onSaveProject,
+  onImportProjectFile,
   onLoadSample,
   onClearCanvas,
   onToggleLeftDrawer,
@@ -74,6 +80,7 @@ export function TopBar({
 }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -274,19 +281,66 @@ export function TopBar({
         </button>
 
         <div className="menu-anchor" ref={menuRef}>
+          <input
+            ref={fileInputRef}
+            id="input-import-project-file"
+            type="file"
+            accept=".json,.chijian.json,application/json"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) {
+                onImportProjectFile(file);
+              }
+              e.target.value = '';
+            }}
+          />
           <button
             id="btn-samples-menu"
             type="button"
             className="btn"
             onClick={() => setMenuOpen((o) => !o)}
+            title="保存/打开工程文件 (.chijian.json) 或切换示例"
           >
             <Layers size={15} />
-            <span className="samples-label">示例</span>
+            <span className="samples-label">文件</span>
             <ChevronDown size={14} />
           </button>
 
           {menuOpen && (
             <div className="dropdown-menu" role="menu">
+              <div className="dropdown-section-title">工程文件（可再次编辑）</div>
+              <button
+                id="menu-save-project"
+                type="button"
+                className="dropdown-item"
+                onClick={() => {
+                  onSaveProject();
+                  setMenuOpen(false);
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <Save size={14} />
+                  保存工程文件 (.chijian.json)
+                </span>
+                <span className="dropdown-item-sub">含墙体、家具、方位设置与底图</span>
+              </button>
+              <button
+                id="menu-import-project"
+                type="button"
+                className="dropdown-item"
+                onClick={() => {
+                  setMenuOpen(false);
+                  fileInputRef.current?.click();
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <FolderOpen size={14} />
+                  打开工程文件 (.chijian.json)
+                </span>
+                <span className="dropdown-item-sub">导入之前保存的方案继续编辑</span>
+              </button>
+              <div className="dropdown-divider" />
               <div className="dropdown-section-title">切换户型示例</div>
               {SAMPLE_TEMPLATES.map((tpl) => (
                 <button

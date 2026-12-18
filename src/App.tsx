@@ -12,6 +12,7 @@ import { computeRefAzimuthFromTop } from './geometry/orientation';
 import { useFloorPlanStore } from './hooks/useFloorPlanStore';
 import { useRoomSync } from './hooks/useRoomSync';
 import { exportFloorPlanToPng } from './services/exportPng';
+import { downloadProjectFile, parseProjectFile } from './services/projectFile';
 import type {
   ExportMode,
   OverlayMode,
@@ -147,6 +148,23 @@ export function App() {
     }
   };
 
+  const handleSaveProject = () => {
+    downloadProjectFile(store.doc, store.underlayDataUrl);
+  };
+
+  const handleImportProjectFile = async (file: File) => {
+    try {
+      const text = await file.text();
+      const { doc, embeddedUnderlayDataUrl } = parseProjectFile(text);
+      await store.importProject(doc, embeddedUnderlayDataUrl);
+      setToolMode('select');
+      setExportPanelOpen(false);
+      setFitTrigger((n) => n + 1);
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : '导入工程文件失败，请确认文件格式');
+    }
+  };
+
   return (
     <div className="app-shell">
       <TopBar
@@ -189,6 +207,10 @@ export function App() {
         isExporting={isExporting}
         roomSyncStatus={roomSync.status}
         onOpenRemoteModal={() => setRemoteModalOpen(true)}
+        onSaveProject={handleSaveProject}
+        onImportProjectFile={(file) => {
+          void handleImportProjectFile(file);
+        }}
         onLoadSample={(id) => {
           store.loadSample(id);
           setToolMode('select');
@@ -344,6 +366,7 @@ export function App() {
             onConfirmExport={(mode) => {
               void handleExportPng(mode);
             }}
+            onSaveProject={handleSaveProject}
             isExporting={isExporting}
             onClose={() => {
               setExportPanelOpen(false);
