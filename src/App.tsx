@@ -431,11 +431,13 @@ export function App() {
         open={remoteModalOpen}
         status={roomSync.status}
         roomId={roomSync.credentials?.roomId ?? null}
+        roomToken={roomSync.credentials?.token ?? null}
         connectedClients={roomSync.connectedClients}
         version={roomSync.version}
         lastRemoteUpdateAt={roomSync.lastRemoteUpdateAt}
         errorMessage={roomSync.errorMessage}
         busy={roomSync.busy}
+        shareUrl={roomSync.shareUrl}
         cliCommand={roomSync.cliCommand}
         onClose={() => setRemoteModalOpen(false)}
         onCreateRoom={() => {

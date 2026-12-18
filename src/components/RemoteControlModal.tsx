@@ -14,11 +14,13 @@ interface RemoteControlModalProps {
   open: boolean;
   status: RoomSyncStatus;
   roomId: string | null;
+  roomToken: string | null;
   connectedClients: number;
   version: number;
   lastRemoteUpdateAt: number | null;
   errorMessage: string | null;
   busy: boolean;
+  shareUrl: string | null;
   cliCommand: string | null;
   onClose: () => void;
   onCreateRoom: () => void;
@@ -30,11 +32,13 @@ export function RemoteControlModal({
   open,
   status,
   roomId,
+  roomToken,
   connectedClients,
   version,
   lastRemoteUpdateAt,
   errorMessage,
   busy,
+  shareUrl,
   cliCommand,
   onClose,
   onCreateRoom,
@@ -49,25 +53,30 @@ export function RemoteControlModal({
 
   const isConnectedOrActive = Boolean(roomId);
 
-  const agentPrompt = cliCommand
-    ? `请通过 chijian-cli 连接到我正在编辑的「尺间」实时户型画布（你的修改会实时同步到我的浏览器；无需提前安装，用 npx -y chijian-cli 即可直接运行）：
-
-1. 先执行命令接入房间并读取当前户型：
-${cliCommand}
-npx -y chijian-cli inspect --json
-
-2. 常用画图与体检指令（长度支持 mm / cm / m，画布坐标 +X 向右、+Y 向下；命令前缀可用 npx -y chijian-cli 或已安装的 chijian）：
-- npx -y chijian-cli rect <宽> <深> --replace          生成矩形房间
-- npx -y chijian-cli wall add / update / move / rm    画墙、改角度长度、整体移墙
-- npx -y chijian-cli opening add <wallId> swing-door|sliding-door|window --offset <偏移>
-- npx -y chijian-cli furniture presets                查看内置家具预设 ID
-- npx -y chijian-cli furniture add / update / rm      摆放、旋转或调整家具
-- npx -y chijian-cli batch '<JSON数组>'               批量原子执行多步指令
-- npx -y chijian-cli check --min-passage 60cm         检查重叠、挡门与过道净距
-- npx -y chijian-cli help                             查看完整命令用法
-
-请先接入并运行 inspect，简单汇报当前画面状态，然后按我接下来的需求画图或优化布局。`
+  const apiEndpoint = roomId
+    ? `${window.location.origin}/api/rooms/${encodeURIComponent(roomId)}`
     : null;
+
+  const agentPrompt =
+    cliCommand && shareUrl && apiEndpoint && roomToken
+      ? `请帮我连接并远程操作我正在编辑的「尺间」实时户型画布（你的每一步修改都会实时同步到我的浏览器）。
+
+一、自动连接方式（优先用 CLI，若未发布/无 Node 则自动改用 HTTP API，不要卡住）：
+- 方式 1（CLI，自动免安装或使用本机 chijian）：
+  先试运行：chijian connect "${shareUrl}" && chijian inspect --json
+  若提示 command not found，改用：${cliCommand} && npx -y chijian-cli inspect --json
+  （也可运行 npm i -g chijian-cli 安装到全局）
+- 方式 2（零依赖 HTTP API 兜底，若 CLI 不可用直接用 curl / 脚本调用）：
+  读取当前画布：curl -s -H "Authorization: Bearer ${roomToken}" "${apiEndpoint}"
+  发送画图指令：curl -s -X POST -H "Authorization: Bearer ${roomToken}" -H "Content-Type: application/json" -d '{"ops":[...],"includeReport":true}' "${apiEndpoint}/ops"
+
+二、常用命令与画布规则（单位 mm，画布坐标 +X 向右、+Y 向下；CLI 长度支持 mm/cm/m）：
+- rect <宽> <深> --replace / wall add|update|move|rm / opening add <wallId> swing-door|sliding-door|window --offset <n>
+- furniture presets / furniture add --preset <id> --x <n> --y <n> [--rot <deg>] / check --min-passage 60cm
+- 若走 HTTP /ops，常用 op 类型包括：create-rect-room, add-wall, update-wall, move-wall, add-opening, add-furniture, update-furniture, delete-furniture, set-orientation, clear
+
+请先自行完成连接并读取当前画布，简短汇报当前房间/家具与过道体检情况，然后按我接下来的需求画图或调整布局。`
+      : null;
 
   const handleCopy = async (key: 'prompt' | 'cli', text: string) => {
     try {
