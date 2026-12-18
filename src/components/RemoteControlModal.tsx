@@ -50,23 +50,23 @@ export function RemoteControlModal({
   const isConnectedOrActive = Boolean(roomId);
 
   const agentPrompt = cliCommand
-    ? `请使用本机已安装的 chijian CLI 连接到我正在编辑的「尺间」实时户型画布（你的修改会实时同步到我的浏览器）：
+    ? `请通过 chijian-cli 连接到我正在编辑的「尺间」实时户型画布（你的修改会实时同步到我的浏览器；无需提前安装，用 npx -y chijian-cli 即可直接运行）：
 
 1. 先执行命令接入房间并读取当前户型：
 ${cliCommand}
-chijian inspect --json
+npx -y chijian-cli inspect --json
 
-2. 常用画图与体检指令（长度支持 mm / cm / m，画布坐标 +X 向右、+Y 向下）：
-- chijian rect <宽> <深> --replace          生成矩形房间
-- chijian wall add / update / move / rm    画墙、改角度长度、整体移墙
-- chijian opening add <wallId> swing-door|sliding-door|window --offset <偏移>
-- chijian furniture presets                查看内置家具预设 ID
-- chijian furniture add / update / rm      摆放、旋转或调整家具
-- chijian batch '<JSON数组>'               批量原子执行多步指令
-- chijian check --min-passage 60cm         检查重叠、挡门与过道净距
-- chijian help                             查看完整命令用法
+2. 常用画图与体检指令（长度支持 mm / cm / m，画布坐标 +X 向右、+Y 向下；命令前缀可用 npx -y chijian-cli 或已安装的 chijian）：
+- npx -y chijian-cli rect <宽> <深> --replace          生成矩形房间
+- npx -y chijian-cli wall add / update / move / rm    画墙、改角度长度、整体移墙
+- npx -y chijian-cli opening add <wallId> swing-door|sliding-door|window --offset <偏移>
+- npx -y chijian-cli furniture presets                查看内置家具预设 ID
+- npx -y chijian-cli furniture add / update / rm      摆放、旋转或调整家具
+- npx -y chijian-cli batch '<JSON数组>'               批量原子执行多步指令
+- npx -y chijian-cli check --min-passage 60cm         检查重叠、挡门与过道净距
+- npx -y chijian-cli help                             查看完整命令用法
 
-请先接入并运行 chijian inspect，简单汇报当前画面状态，然后按我接下来的需求画图或优化布局。`
+请先接入并运行 inspect，简单汇报当前画面状态，然后按我接下来的需求画图或优化布局。`
     : null;
 
   const handleCopy = async (key: 'prompt' | 'cli', text: string) => {
@@ -136,7 +136,7 @@ chijian inspect --json
                   <span>开启当前画布的 CLI 连接</span>
                 </div>
                 <p className="hint-text" style={{ margin: '6px 0 12px' }}>
-                  开启独立房间后，AI 或命令行可通过 <code>chijian</code> CLI 直接画图，并实时同步到当前画布。
+                  开启独立房间后，任何电脑上的 AI 或命令行都可通过 <code>npx -y chijian-cli</code> 直接画图，并实时同步到当前画布。
                 </p>
                 <button
                   id="btn-create-remote-room"

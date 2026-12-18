@@ -363,7 +363,7 @@ export function useRoomSync({ onRemoteDoc }: UseRoomSyncOptions) {
       )}&token=${encodeURIComponent(credentials.token)}`
     : null;
 
-  const cliCommand = shareUrl ? `chijian connect "${shareUrl}"` : null;
+  const cliCommand = shareUrl ? `npx -y chijian-cli connect "${shareUrl}"` : null;
 
   return {
     credentials,

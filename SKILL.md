@@ -9,13 +9,15 @@ description: Control the 「尺间」(chijian.judeyang.com) indoor floor-plan an
 
 ## 1. Connect or Create a Room
 
-- **Join a room opened by the user** (from the「远程」button in the top bar):
+You can run commands either directly with `chijian` (if globally installed) or zero-install via `npx -y chijian-cli` on any machine with Node.js >= 18.
+
+- **Join a room opened by the user** (from the「连接 CLI」button in the top bar):
   ```bash
-  chijian connect "https://chijian.judeyang.com/?room=<id>&token=<token>"
+  npx -y chijian-cli connect "https://chijian.judeyang.com/?room=<id>&token=<token>"
   ```
 - **Or create a fresh room** and send the printed `browserUrl` to the user so they can watch live:
   ```bash
-  chijian room create --empty
+  npx -y chijian-cli room create --empty
   ```
 - **Inspect current connection & layout**:
   ```bash

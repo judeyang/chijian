@@ -12,6 +12,7 @@ dist
 dist-ssr
 dist-cli
 dist-worker
+packages/chijian-cli/bin
 *.local
 
 # Editor directories and files

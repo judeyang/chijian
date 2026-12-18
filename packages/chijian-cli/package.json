@@ -1,0 +1,30 @@
+{
+  "name": "chijian-cli",
+  "version": "0.1.0",
+  "description": "CLI for 「尺间」(chijian.judeyang.com) real-time indoor floor-plan & furniture layout canvas",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "bin": {
+    "chijian-cli": "./bin/chijian.mjs",
+    "chijian": "./bin/chijian.mjs"
+  },
+  "files": [
+    "bin/chijian.mjs",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/judeyang/chijian.git"
+  },
+  "homepage": "https://chijian.judeyang.com",
+  "keywords": [
+    "chijian",
+    "floorplan",
+    "room-planner",
+    "cli",
+    "ai-agent"
+  ]
+}
