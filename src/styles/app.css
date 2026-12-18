@@ -1282,7 +1282,7 @@ button {
 
 .copy-prompt-box {
   margin: 0;
-  max-height: 180px;
+  max-height: 240px;
   overflow: auto;
   padding: 10px 12px;
   background: var(--bg-surface-muted);

@@ -59,23 +59,27 @@ export function RemoteControlModal({
 
   const agentPrompt =
     cliCommand && shareUrl && apiEndpoint && roomToken
-      ? `请帮我连接并远程操作我正在编辑的「尺间」实时户型画布（你的每一步修改都会实时同步到我的浏览器）。
+      ? `请帮我连接「尺间」在线实时户型画布（你的每一步修改都会实时同步到我的浏览器）：
 
-一、自动连接方式（优先用 CLI，若未发布/无 Node 则自动改用 HTTP API，不要卡住）：
-- 方式 1（CLI，自动免安装或使用本机 chijian）：
-  先试运行：chijian connect "${shareUrl}" && chijian inspect --json
-  若提示 command not found，改用：${cliCommand} && npx -y chijian-cli inspect --json
-  （也可运行 npm i -g chijian-cli 安装到全局）
-- 方式 2（零依赖 HTTP API 兜底，若 CLI 不可用直接用 curl / 脚本调用）：
-  读取当前画布：curl -s -H "Authorization: Bearer ${roomToken}" "${apiEndpoint}"
-  发送画图指令：curl -s -X POST -H "Authorization: Bearer ${roomToken}" -H "Content-Type: application/json" -d '{"ops":[...],"includeReport":true}' "${apiEndpoint}/ops"
+1. 安装并接入房间（如果本机还没有 chijian 命令，先执行 npm install -g chijian-cli，或直接用 npx -y chijian-cli 运行）：
+chijian connect "${shareUrl}"
+chijian inspect --json
 
-二、常用命令与画布规则（单位 mm，画布坐标 +X 向右、+Y 向下；CLI 长度支持 mm/cm/m）：
-- rect <宽> <深> --replace / wall add|update|move|rm / opening add <wallId> swing-door|sliding-door|window --offset <n>
-- furniture presets / furniture add --preset <id> --x <n> --y <n> [--rot <deg>] / check --min-passage 60cm
-- 若走 HTTP /ops，常用 op 类型包括：create-rect-room, add-wall, update-wall, move-wall, add-opening, add-furniture, update-furniture, delete-furniture, set-orientation, clear
+2. 常用画图与体检指令（单位 mm，画布坐标 +X 向右、+Y 向下；长度支持 mm / cm / m）：
+- chijian rect <宽> <深> --replace              生成矩形房间
+- chijian wall add / update / move / rm        画墙、改角度长度、整体移墙
+- chijian opening add <wallId> swing-door|sliding-door|window --offset <偏移>
+- chijian furniture presets                    查看内置家具预设 ID
+- chijian furniture add / update / rm          摆放、旋转或调整家具
+- chijian batch '<JSON数组>'                   批量执行多步指令
+- chijian check --min-passage 60cm             检查重叠、挡门与过道净距
+- chijian help                                 查看完整用法
 
-请先自行完成连接并读取当前画布，简短汇报当前房间/家具与过道体检情况，然后按我接下来的需求画图或调整布局。`
+3. 无 Node / npm 环境时的直接 HTTP 接口（带 Header Authorization: Bearer ${roomToken}）：
+- 读取画布：GET ${apiEndpoint}
+- 批量画图：POST ${apiEndpoint}/ops  ({"ops":[...],"includeReport":true})
+
+请先完成连接并读取当前画布，简短汇报现有房间、家具和过道体检情况，再按我接下来的需求画图或调整布局。`
       : null;
 
   const handleCopy = async (key: 'prompt' | 'cli', text: string) => {
